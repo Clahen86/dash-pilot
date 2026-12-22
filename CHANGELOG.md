@@ -7,7 +7,13 @@ Like it? A coffee helps me keep making it – thank you! ☕
 Newest first. Each version lists what changed since the one before.
 
 ## 0.25.0 – 2026-12-22
-- Holidays, by themselves: small stars twinkling in red, green and gold on the sky in December (rising Christmas bubbles in Deep Sea), fireworks in the sky around midnight on New Year's Eve and spring petals at Easter - snow only comes from the real weather, never on E-paper
+- Holidays, by themselves, in each design's own way and behind the text - never on E-paper, and snow only from the real weather:
+  - Christmas: small stars twinkling in red, green and gold at night, a few golden glints by day (rising Christmas bubbles in Deep Sea)
+  - New Year's Eve: fireworks in the sky around midnight
+  - Easter: spring petals drifting down
+  - Sankt Hans evening (23 June): sparks rising from the bonfire
+  - Halloween evening: orange glints and a bat crossing now and then
+  - Fastelavn and birthdays: a little confetti, and a birthday in one of your calendars says "Happy birthday" on the home page
 
 ## 0.24.0 – 2026-12-22
 - Aurora looks like a real aurora: soft wavy curtains whose light follows the wave, bright green at the lower edge fading to violet, uneven rays rising from it and slowly changing shape, with stars behind at night - faint by day

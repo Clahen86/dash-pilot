@@ -68,7 +68,7 @@ const AURORA = (() => {
     return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 16 : 6}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
   }).join("");
   const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}"/>`; }).join("");
-  return `<svg class="aur" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
+  return `<svg class="aur" data-keep data-key="aur" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
     ${wave("aw1", "M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", "M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", "M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 26)}
     ${wave("aw2", "M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", "M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", "M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 34)}
     <mask id="arays"><rect width="400" height="300" fill="#555"/>${rays}</mask>
@@ -465,6 +465,7 @@ class DashPilotCard extends HTMLElement {
     // door locks - not a charger's authorisation or a child lock
     const unlocked = st.filter((x) => x.entity_id.startsWith("lock.") && x.state === "unlocked" && !/auth|charg|lader|keba|wallbox|easee|zaptec|evse|child|b[øo]rn/i.test(`${x.entity_id} ${x.attributes.friendly_name || ""}`));
     const lit = this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on");
+    const bd = this._birthday(); if (bd) out.push(chip("mdi:cake-variant", `${dk ? "Tillykke" : "Happy birthday"} · ${esc(bd)}`));
     if (P === "morning" && w) out.push(chip(WXI[w.cond] || "mdi:weather-partly-cloudy", `${w.t != null ? Math.round(w.t) + "° · " : ""}${esc(ws && h.formatEntityState ? h.formatEntityState(ws) : w.cond)}`));
     if ((P === "morning" || P === "day") && this._cheap()) out.push(chip("mdi:lightning-bolt", `${dk ? "Billig strøm" : "Cheap power"} ${this._cheap().join("–")}`, "go", 'data-path="energi"'));
     for (const m of done) out.push(chip("mdi:check-circle", `${esc(m.attributes.name || m.attributes.friendly_name || "")} ${dk ? "er færdig" : "is done"}`, "go", 'data-path="maskiner"'));
@@ -770,14 +771,25 @@ class DashPilotCard extends HTMLElement {
     const y = d.getFullYear(), a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
       g = Math.floor((b - f + 1) / 3), hh = (19 * a + b - dd - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - hh - k) % 7,
       mm = Math.floor((a + 11 * hh + 22 * l) / 451), em = Math.floor((hh + l - 7 * mm + 114) / 31), ed = ((hh + l - 7 * mm + 114) % 31) + 1;
-    const easter = new Date(y, em - 1, ed), diff = (new Date(y, m - 1, day) - easter) / 86400000;
+    const easter = new Date(y, em - 1, ed), diff = Math.round((new Date(y, m - 1, day) - easter) / 86400000);
     if (diff >= -3 && diff <= 1) return "easter";
+    if (diff === -49) return "party";  // fastelavn (Shrove Sunday)
+    if (this._birthday()) return "party";
+    if (m === 6 && day === 23 && hr >= 18) return "midsummer";  // Sankt Hans aften: sparks from the bonfire
+    if (m === 10 && day === 31 && hr >= 17) return "halloween";
     return null;
+  }
+  // a birthday in one of the home's calendars today ("Lillys fødselsdag") - the calendar's own words
+  _birthday() {
+    const re = /f[øo]dselsdag|birthday|bday|verjaardag|geburtstag|f[öo]delsedag|anniversaire|compleanno|urodziny/i;
+    const c = Object.values(this._h?.states || {}).find((x) => x.entity_id.startsWith("calendar.") && x.state === "on" && re.test(x.attributes.message || ""));
+    return c ? c.attributes.message : null;
   }
   _festHtml() {
     const f = this._festive(); if (!f) return "";
-    if (f === "newyear") return `<div class="fest fest-newyear">${[0, 1, 2, 3, 4, 5].map((i) => `<i style="--x:${[18, 72, 45, 85, 30, 60][i]}%;--y:${[70, 40, 110, 60, 130, 90][i]}px;--d:${i * 0.7}s;--c:${["#ffd34d", "#ff5c8a", "#7dffcf", "#b59bff", "#ff9a5a", "#5ac8fa"][i]}"></i>`).join("")}</div>`;
-    return `<div class="fest fest-${f}"></div>`;
+    if (f === "newyear") return `<div class="fest fest-newyear" data-keep data-key="fest-newyear">${[0, 1, 2, 3, 4, 5].map((i) => `<i style="--x:${[18, 72, 45, 85, 30, 60][i]}%;--y:${[70, 40, 110, 60, 130, 90][i]}px;--d:${i * 0.7}s;--c:${["#ffd34d", "#ff5c8a", "#7dffcf", "#b59bff", "#ff9a5a", "#5ac8fa"][i]}"></i>`).join("")}</div>`;
+    if (f === "halloween") return `<div class="fest fest-halloween" data-keep data-key="fest-halloween"><svg class="bat" viewBox="0 0 64 24"><path fill="#0b0710" d="M32 8c-2-4-5-5-7-3-3-4-9-5-13-2 3 0 5 2 5 4-4-2-10-1-14 3 5-1 9 1 11 4 2-2 5-2 7 0 2-1 4 0 5 2 1-2 3-3 6-3s5 1 6 3c1-2 3-3 5-2 2-2 5-2 7 0 2-3 6-5 11-4-4-4-10-5-14-3 0-2 2-4 5-4-4-3-10-2-13 2-2-2-5-1-7 3z"/></svg></div>`;
+    return `<div class="fest fest-${f}" data-keep data-key="fest-${f}"></div>`;  // kept between redraws: its animation runs on
   }
   // A tablet on the wall: after two quiet minutes on the home page a calm screen - the clock, the sentence, the sky -
   // dimmed at night; a touch wakes it. Only on a wide screen (a phone sleeps by itself).
@@ -1674,6 +1686,32 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
   background-size:160px 190px,110px 140px,70px 80px}
 @keyframes fbub{to{background-position:30px -760px,70px -560px,40px -320px}}
 .d-dybhav .fest-xmas::before{top:0;height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}.d-dybhav .fest-xmas::after{display:none}
+/* through the day: faint by day, more at dusk, all at night - Christmas turns to a few golden glints by day */
+.sun-day .fest-xmas::before,.sun-day .fest-xmas::after{opacity:.35!important;animation:none;
+  background-image:radial-gradient(circle,#fff 0 .6px,rgba(255,215,120,.8) 1px,transparent 1.9px)}
+.sun-day .fest-xmas::after{display:none}.sun-low .fest{opacity:.75}
+.d-dybhav.sun-day .fest,.d-dybhav.sun-low .fest{opacity:1}.d-dybhav.sun-day .fest-xmas::before{opacity:.6!important;animation:fbub 26s linear infinite;
+  background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px)}
+.sun-night .fest-easter{opacity:.5}
+/* Sankt Hans: sparks from the bonfire rising and flickering */
+.fest-midsummer::before{content:"";position:absolute;inset:0;animation:fbub 18s linear infinite,flick 1.1s ease-in-out infinite alternate;
+  background-image:radial-gradient(circle,#fff 0 1.6px,rgba(255,170,60,.95) 2.6px,rgba(220,60,20,.5) 4px,transparent 5.5px),radial-gradient(circle,#fff6d0 0 1.2px,rgba(255,110,30,.9) 2.2px,transparent 4px);
+  background-size:97px 131px,61px 89px;-webkit-mask-image:linear-gradient(transparent,#000 30%);mask-image:linear-gradient(transparent,#000 30%)}
+@keyframes flick{from{opacity:.55}to{opacity:1}}
+@keyframes fsnow{to{background-position:60px 600px,10px 388px,50px 244px,20px 330px}}
+/* Halloween: orange glints and a bat that crosses now and then */
+.fest-halloween::before{content:"";position:absolute;left:0;right:0;top:0;height:480px;animation:glint 3s ease-in-out infinite alternate;
+  background-image:radial-gradient(circle,#ffe0b0 0 1px,rgba(255,130,20,.9) 1.8px,transparent 3.2px);background-size:101px 87px;
+  -webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
+.fest-halloween,.fest-midsummer{z-index:2}  /* the bat flies in front - nothing can be pressed on it */
+.fest-halloween .bat{position:absolute;top:90px;left:-80px;width:58px;animation:bat 26s linear infinite;filter:drop-shadow(0 0 6px rgba(255,140,40,.35))}
+@keyframes bat{0%{transform:translate(0,0) scaleY(1)}4%{transform:translate(12vw,-18px) scaleY(.6)}8%{transform:translate(24vw,6px) scaleY(1)}12%{transform:translate(36vw,-14px) scaleY(.6)}
+  16%{transform:translate(48vw,4px) scaleY(1)}20%{transform:translate(60vw,-12px) scaleY(.6)}24%{transform:translate(72vw,2px) scaleY(1)}28%{transform:translate(84vw,-10px) scaleY(.6)}32%,100%{transform:translate(115vw,0) scaleY(1)}}
+/* fastelavn and birthdays: a little confetti drifting down */
+.fest-party::before{content:"";position:absolute;inset:0;opacity:.75;animation:fsnow 26s linear infinite;
+  background-image:radial-gradient(ellipse 5px 2.4px,#ff5c8a 60%,transparent 72%),radial-gradient(ellipse 4.4px 2.2px,#ffd34d 60%,transparent 72%),
+    radial-gradient(ellipse 4.4px 2.2px,#5ac8fa 60%,transparent 72%),radial-gradient(ellipse 4px 2px,#4cd28a 60%,transparent 72%);
+  background-size:131px 149px,97px 113px,113px 127px,83px 97px;background-position:10px 0,50px 30px,80px 60px,30px 90px}
 .fest-easter::before{content:"";position:absolute;inset:0;opacity:.7;animation:fsnow 30s linear infinite;
   background-image:radial-gradient(ellipse 4px 2.4px,rgba(255,170,200,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(255,230,120,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(170,240,170,.8) 60%,transparent 70%);
   background-size:150px 170px,110px 120px,90px 100px}
