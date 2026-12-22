@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.10.0";
+const VERSION = "0.10.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -543,7 +543,9 @@ class DashPilotCard extends HTMLElement {
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
     if (r.lights.length) html += this._lightBlock(r, false);
-    html += this._heatBlock(r, false);
+    // Varmepilot runs the room: its own room card (temperature, plan, boost, + / −)
+    const vpRoom = customElements.get("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
+    html += vpRoom ? `<div class="emb" data-keep data-card="varmepilot-room-card" data-area="${esc(r.id)}" data-key="vpr:${esc(r.id)}" style="${tokenStyle(this._c.design)}"></div>` : this._heatBlock(r, false);
     for (const m of r.media) {
       const s = this._st(m); if (!s || s.state === "unavailable") continue;
       const a = s.attributes, playing = s.state === "playing";
@@ -682,6 +684,7 @@ ha-icon{--mdc-icon-size:21px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
 .emb,.ep{backdrop-filter:blur(14px)}
+.emb>*,.ep>*{display:block;height:max-content}  /* an app card sized to its content, never stretched to the screen */
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
 .saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
