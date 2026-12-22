@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.25.0";
+const VERSION = "0.26.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -58,6 +58,11 @@ const APPS = [
   { d: "replace_device", repo: "ha-replace-device", n: "Replace Device", i: "mdi:swap-horizontal", c: "#ff6f91", da: "Skift en enhed uden at miste automationer og navne.", en: "Swap a device without losing automations and names." },
 ];
 const KOFI = "https://ko-fi.com/clahen86";
+// switches that are an app's or a device's own settings, not something you turn on in a room
+const OWN_PLATFORMS = ["glow_pilot", "heat_pilot", "energy_pilot", "appliance_watch", "adaptive_lighting", "circadian_lighting", "pligt_pilot", "hus_chat", "update_guard"];
+const SWITCH_NOT = /child|lock|b[øo]rn|indicat|indikat|led_indic|power_on|restore|update|auto_?off|do_?not|buzzer|sound|alarm|motion_detect|privacy|ota|firmware|charg|lader|wallbox|easee|zaptec|inverter|battery|export|grid|eco_?mode|away_?mode|config|heartbeat|linkage|adaptive|interference|sensitiv|reverse|direction|dock|camera|enabled|calibrat|_mode|selfident|detect/i;
+// a switch is a room's own (a plug, a relay) only when its device isn't something else - not a blind's, a camera's, a robot's …
+const SWITCH_DEV_NOT = ["light", "cover", "climate", "camera", "vacuum", "fan", "media_player", "lock", "lawn_mower", "water_heater"];
 // Nordlys: two curtains, each a soft wavy lower edge drawn again and again higher up, fading from bright green to violet -
 // so the light follows the wave like a real aurora; uneven rays rise from it (a still mask), and the waves move slowly.
 const AURORA = (() => {
@@ -158,9 +163,12 @@ function buildHome(h) {
   const rooms = {};
   for (const a of Object.values(h.areas || {})) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, ...kindOf(a.name), ...(a.icon ? { icon: a.icon } : {}),
-      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null };
+      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null,
+      scripts: [], switches: [], moist: [], batt: [], status: [] };
   }
   const moods = [], fans = [], vacuums = [], machines = [], meals = [];
+  const devKinds = {};  // device -> the kinds of entity it has (to tell a plug's switch from a blind's setting)
+  for (const [id, e] of Object.entries(h.entities || {})) if (e.device_id) (devKinds[e.device_id] = devKinds[e.device_id] || new Set()).add(id.split(".")[0]);
   for (const [id, e] of Object.entries(h.entities || {})) {
     if (e.hidden || e.entity_category) continue;
     const st = h.states[id];
@@ -182,6 +190,21 @@ function buildHome(h) {
     else if (domain === "climate") r.climate.push(id);
     else if (domain === "media_player") r.media.push(id);
     else if (domain === "cover" && !["damper", "garage", "gate", "door"].includes(d)) r.covers.push(id);
+    // shortcuts in the room: its scripts and its plain switches (a lamp on a plug, a fan) - never an app's own controls or
+    // a device's settings (child lock, indicator light …)
+    else if (domain === "script") r.scripts.push(id);
+    else if (domain === "switch" && !OWN_PLATFORMS.includes(e.platform) && !SWITCH_NOT.test(`${id} ${st.attributes.friendly_name || ""}`)
+      && !SWITCH_DEV_NOT.some((k) => devKinds[e.device_id]?.has(k))) r.switches.push(id);
+    // small status: water on the floor, a sensor running out of battery, "occupied" (a bathroom in use)
+    else if (domain === "binary_sensor" && d === "moisture") r.moist.push(id);
+    else if (domain === "sensor" && d === "battery" && st.attributes.unit_of_measurement === "%") r.batt.push(id);
+    else if (domain === "sensor" && !d && /optaget|occupied|in use|besetzt|bezet|upptagen/i.test(`${id} ${st.attributes.friendly_name || ""}`)) r.status.push(id);
+  }
+  // "occupied" sensors made by hand (a template) often have no room: the room whose name is in theirs
+  for (const [id, st] of Object.entries(h.states)) {
+    if (!id.startsWith("sensor.") || areaOf(h, id) || !/optaget|occupied|in_use|besetzt|bezet|upptagen/i.test(id)) continue;
+    const r = Object.values(rooms).map((x) => [x, slug(x.name)]).filter(([, sl]) => sl && id.includes(sl)).sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+    if (r && !r.status.includes(id)) r.status.push(id);
   }
   for (const r of Object.values(rooms)) {
     // a light group stands for its bulbs
@@ -465,6 +488,8 @@ class DashPilotCard extends HTMLElement {
     // door locks - not a charger's authorisation or a child lock
     const unlocked = st.filter((x) => x.entity_id.startsWith("lock.") && x.state === "unlocked" && !/auth|charg|lader|keba|wallbox|easee|zaptec|evse|child|b[øo]rn/i.test(`${x.entity_id} ${x.attributes.friendly_name || ""}`));
     const lit = this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on");
+    for (const wz of this._waste().filter((x) => x.days <= 1 || (P === "morning" && x.days <= 2)))
+      out.push(chip("mdi:trash-can-outline", `${esc(wz.name)} ${wz.days <= 0 ? (dk ? "i dag" : "today") : wz.days === 1 ? (dk ? "i morgen" : "tomorrow") : (dk ? `om ${wz.days} dage` : `in ${wz.days} days`)}`, "", wz.days <= 1 ? 'data-soon="1"' : ""));
     const bd = this._birthday(); if (bd) out.push(chip("mdi:cake-variant", `${dk ? "Tillykke" : "Happy birthday"} · ${esc(bd)}`));
     if (P === "morning" && w) out.push(chip(WXI[w.cond] || "mdi:weather-partly-cloudy", `${w.t != null ? Math.round(w.t) + "° · " : ""}${esc(ws && h.formatEntityState ? h.formatEntityState(ws) : w.cond)}`));
     if ((P === "morning" || P === "day") && this._cheap()) out.push(chip("mdi:lightning-bolt", `${dk ? "Billig strøm" : "Cheap power"} ${this._cheap().join("–")}`, "go", 'data-path="energi"'));
@@ -564,7 +589,7 @@ class DashPilotCard extends HTMLElement {
       const busy = n.on * 2 + (n.occ ? 2 : 0) + (run ? 2 : 0) + (n.mood ? 1 : 0), size = busy >= 4 ? "l" : busy >= 2 ? "m" : "s";
       return `<button class="r ${n.on ? "on" : ""} sz-${size} ${r.hidden ? "gone" : ""}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}" data-hb="${esc(r.id)}">${
         this._canArrange() ? `<span class="beye" data-act="hhide" data-id="${esc(r.id)}"><ha-icon icon="${r.hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></span>` : ""}
-        <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
+        <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="tflags">${this._roomFlags(r, true)}</span><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
     const canEdit = h.user?.is_admin && this._dashPath();
@@ -573,6 +598,7 @@ class DashPilotCard extends HTMLElement {
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._nowChips()}</div>
       <div class="slot">${["day", "evening"].includes(this._period()) ? this._mealLine() : ""}</div>
+      <div class="slot">${this._agendaHtml()}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div></div><div class="hr">
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
@@ -778,6 +804,72 @@ class DashPilotCard extends HTMLElement {
     if (m === 6 && day === 23 && hr >= 18) return "midsummer";  // Sankt Hans aften: sparks from the bonfire
     if (m === 10 && day === 31 && hr >= 17) return "halloween";
     return null;
+  }
+  // Bin collection: sensors that count the days to the next pickup (Affald.dk, Waste Collection Schedule and the like),
+  // found by their unit (days) or a date, and a name or integration about waste - the common start of their names cut
+  // Today's (or, in the evening, tomorrow's) plans from the home's calendars - a school timetable is tagged with the
+  // child's name. Not the calendars that only describe the days (holidays, week numbers, workdays, bin days, a device's).
+  _agendaCals() {
+    const h = this._h, NOT = /workday|helligdag|holiday|feiertag|feestdag|ugenumre|week|kalenderwoche|affald|waste|dantherm|ventil|vacuum|robot|update/i;
+    return Object.keys(h.states).filter((id) => id.startsWith("calendar.") && !NOT.test(`${id} ${h.states[id].attributes.friendly_name || ""}`)
+      && !/workday|holiday|affalddk|waste_collection|dantherm/.test(h.entities?.[id]?.platform || ""));
+  }
+  _loadAgenda() {
+    const now = Date.now();
+    if (this._agT && now - this._agT < 10 * 60000) return;
+    this._agT = now;
+    const cals = this._agendaCals(); if (!cals.length || !this._h.callApi) return;
+    const start = new Date(); start.setHours(0, 0, 0, 0); const end = new Date(start.getTime() + 2 * 86400000);
+    const people = Object.values(this._h.states).filter((x) => x.entity_id.startsWith("person.")).map((x) => (x.attributes.friendly_name || "").split(" ")[0]).filter(Boolean);
+    Promise.all(cals.map((c) => this._h.callApi("GET", `calendars/${c}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`)
+      .then((evs) => { const cn = this._h.states[c]?.attributes?.friendly_name || ""; const who = people.find((p) => new RegExp(`\\b${p}\\b`, "i").test(cn)) || "";
+        return (evs || []).map((e) => ({ title: e.summary || "", start: e.start?.dateTime || e.start?.date, allDay: !e.start?.dateTime, who })); }).catch(() => [])))
+      .then((all) => { this._agenda = all.flat().filter((e) => e.start && e.title); this._sig = null; this._render(); });
+  }
+  _agendaHtml() {
+    if (!this._agenda) { this._loadAgenda(); return ""; }
+    this._loadAgenda();
+    const h = this._h, dk = da(h), P = this._period(), today = new Date(); today.setHours(0, 0, 0, 0);
+    const tomorrowView = P === "evening" || P === "night", day0 = new Date(today.getTime() + (tomorrowView ? 86400000 : 0)), day1 = new Date(day0.getTime() + 86400000);
+    const at = (e) => e.allDay ? new Date(String(e.start).slice(0, 10) + "T00:00") : new Date(e.start);
+    const list = this._agenda.filter((e) => { const t = at(e); return t >= day0 && t < day1 && (tomorrowView || e.allDay || t.getTime() > Date.now() - 3600000); })
+      .sort((a, b) => (b.allDay - a.allDay) || at(a) - at(b));
+    // a school timetable has many lessons: the day's first and last per child is enough
+    const kids = {}, rows = [];
+    for (const e of list) { if (e.who && !e.allDay) { (kids[e.who] = kids[e.who] || []).push(e); continue; } rows.push(e); }
+    for (const [who, ev] of Object.entries(kids)) rows.push({ ...ev[0], title: ev.length > 1 ? `${ev[0].title} – ${dk ? "slut" : "until"} ${at(ev[ev.length - 1]).toLocaleTimeString(h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" })}` : ev[0].title, who });
+    if (!rows.length) return "";
+    rows.sort((a, b) => (b.allDay - a.allDay) || at(a) - at(b));
+    const tm = (e) => e.allDay ? (dk ? "Hele dagen" : "All day") : at(e).toLocaleTimeString(h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" });
+    return `<div class="card agenda"><h3>${tomorrowView ? (dk ? "I morgen" : "Tomorrow") : (dk ? "I dag" : "Today")}</h3>${rows.slice(0, 6).map((e) => `<div class="ag"><span class="agt">${esc(tm(e))}</span><span class="agn">${esc(e.title)}</span>${e.who ? `<span class="agw">${esc(e.who)}</span>` : ""}</div>`).join("")}</div>`;
+  }
+  _waste() {
+    const h = this._h, out = [];
+    const WASTE = /affald|waste|garbage|refuse|bin|skrald|rest|mad|pap|papir|plast|glas|metal|bio|recycl|tekstil|textile|m[üu]ll|abfall|afval|sopor|avfall|tømning|toemning/i;
+    for (const st of Object.values(h.states)) {
+      if (!st.entity_id.startsWith("sensor.")) continue;
+      const plat = h.entities?.[st.entity_id]?.platform || "", a = st.attributes, nm = `${st.entity_id} ${a.friendly_name || ""}`;
+      if (!(/affald|waste_collection|afvalwijzer|recycle|bin_collection/.test(plat) || WASTE.test(nm))) continue;
+      if (/n[æa]ste|next|total|update/i.test(nm)) continue;  // the "next of any" summary: each kind is shown on its own
+      let days = null;
+      if (/^(dag|dage|day|days|d|tage|dagen|dagar)$/i.test(a.unit_of_measurement || "")) days = num(st.state);
+      else if (a.daysTo != null) days = num(a.daysTo);
+      else if (a.date || /^\d{4}-\d{2}-\d{2}/.test(st.state)) { const d = new Date(String(a.date || st.state).slice(0, 10) + "T00:00"); if (!isNaN(d)) { const t = new Date(); t.setHours(0, 0, 0, 0); days = Math.round((d - t) / 86400000); } }
+      if (days == null || days < 0) continue;
+      out.push({ id: st.entity_id, name: a.friendly_name || st.entity_id, days, dev: h.entities?.[st.entity_id]?.device_id || plat });
+    }
+    // "Affalddk Motelvej 13 Rest & Madaffald" -> "Rest & Madaffald": the words every name of the same pickup service
+    // starts with go (its address too)
+    const groups = {};
+    for (const x of out) (groups[x.dev || "-"] = groups[x.dev || "-"] || []).push(x);
+    for (const g of Object.values(groups)) {
+      if (g.length > 1) {
+        const words = g.map((x) => x.name.split(" ")); let k = 0;
+        while (words.every((w) => w.length > k + 1 && w[k] === words[0][k])) k++;
+        g.forEach((x, i) => { x.name = words[i].slice(k).join(" "); });
+      } else g[0].name = g[0].name.replace(/^(affalddk|affald|waste)\s+/i, "");
+    }
+    return out.sort((a, b) => a.days - b.days);
   }
   // a birthday in one of the home's calendars today ("Lillys fødselsdag") - the calendar's own words
   _birthday() {
@@ -1187,7 +1279,7 @@ class DashPilotCard extends HTMLElement {
     let html = `<div class="wrap room ${this._arr?.room === r.id ? "arranging" : ""}" style="--c:${n.glow}">
       <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}
       <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" data-room="${esc(r.id)}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
-      <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
+      <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${this._roomFlags(r)}${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
     // Everything below the heading is a block the owner can move or hide (hold a finger on it)
     const head = html.length, B = [];
@@ -1207,6 +1299,10 @@ class DashPilotCard extends HTMLElement {
         <div class="cover" ${a.entity_picture ? `style="background-image:url('${esc(a.entity_picture)}')"` : ""}></div>
         <div class="mt"><div class="tt">${esc(a.media_title || a.friendly_name)}</div><small>${esc(a.media_artist || a.app_name || a.source || a.friendly_name)}</small></div>
         <div class="ctl"><button data-act="media" data-id="${esc(m)}" data-s="media_previous_track"><ha-icon icon="mdi:skip-previous"></ha-icon></button><button class="p" data-act="media" data-id="${esc(m)}" data-s="media_play_pause"><ha-icon icon="${playing ? "mdi:pause" : "mdi:play"}"></ha-icon></button><button data-act="media" data-id="${esc(m)}" data-s="media_next_track"><ha-icon icon="mdi:skip-next"></ha-icon></button></div></div></div>`;
+      // volume and source, when the speaker can (supported features 4 = volume, 2048 = source)
+      const fv = (a.supported_features || 0) & 4, vol = num(a.volume_level);
+      if (fv && vol != null) html = html.replace(/<\/div><\/div>\s*$/, `</div><div class="vol"><ha-icon icon="mdi:volume-low"></ha-icon><input type="range" min="0" max="100" value="${Math.round(vol * 100)}" data-act="vol" data-id="${esc(m)}"><ha-icon icon="mdi:volume-high"></ha-icon></div>${
+        (a.source_list || []).length ? `<div class="chips srcs">${a.source_list.slice(0, 8).map((x) => `<button class="${x === a.source ? "on" : ""}" data-act="src" data-id="${esc(m)}" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : ""}</div>`);
       cut(`media:${m}`);
     }
     for (const c of r.covers) { html += this._coverBlock(c, r); cut(`cover:${c}`); }
@@ -1218,6 +1314,14 @@ class DashPilotCard extends HTMLElement {
     const others = (this._home.vacuums || []).filter((v) => !r.vacuums.includes(v) && this._vacAreasOf(v).includes(r.id));
     if (others.length) { const da = lang(h) === "da"; html += `<div class="card vclean"><h3>${da ? "Støvsug" : "Vacuum"}</h3><div class="vbtn one">${others.map((v) => `<button class="go" data-act="vclean" data-id="${esc(v)}" data-area="${esc(r.id)}"><ha-icon icon="mdi:robot-vacuum"></ha-icon>${da ? "Støvsug" : "Vacuum"} ${esc(r.name)} · ${esc(this._st(v)?.attributes?.friendly_name || v)}</button>`).join("")}</div></div>`; }
     cut("vclean");
+    // shortcuts: the room's scripts to run, its plain switches to turn on and off
+    const sw = r.switches.filter((x) => this._st(x) && this._st(x).state !== "unavailable"), sc = r.scripts.filter((x) => this._st(x));
+    if (sw.length || sc.length) {
+      const dk = lang(h) === "da", nm = (x) => this._short(this._st(x).attributes.friendly_name || x.split(".")[1], r.name);
+      html += `<div class="card shortcuts"><h3>${dk ? "Genveje" : "Shortcuts"}</h3><div class="scs">${sc.map((x) => `<button class="sc run" data-act="script" data-id="${esc(x)}"><ha-icon icon="${esc(this._st(x).attributes.icon || "mdi:play-circle-outline")}"></ha-icon><span>${esc(nm(x))}</span></button>`).join("")
+        }${sw.map((x) => `<button class="sc ${this._st(x).state === "on" ? "on" : ""}" data-act="toggle" data-id="${esc(x)}"><ha-icon icon="${esc(this._st(x).attributes.icon || (this._st(x).state === "on" ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline"))}"></ha-icon><span>${esc(nm(x))}</span></button>`).join("")}</div></div>`;
+      cut("shortcuts");
+    }
     for (const c of this._ucCards(r.id)) B.push([`uc:${hashCfg(c)}`, this._ucSlot(c)]);
     return html.slice(0, head) + this._arrange(B, this._c.layout?.rooms?.[r.id], r.id) + (this._arr?.room === r.id ? this._arrDone() : "") + `</div>`;
   }
@@ -1234,6 +1338,15 @@ class DashPilotCard extends HTMLElement {
     const can = this._canArrange();
     return out.filter((k) => arr || !hidden.includes(k)).map((k) => `<div class="blk ${hidden.includes(k) ? "gone" : ""}" data-blk="${esc(k)}">${
       can ? `<button class="beye" data-act="bhide" data-id="${esc(k)}" aria-label="${da(this._h) ? "Skjul" : "Hide"}"><ha-icon icon="${hidden.includes(k) ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>` : ""}${by[k]}</div>`).join("");
+  }
+  // small flags for a room: water on the floor, a sensor's battery running out, "occupied" (a bathroom in use)
+  _roomFlags(r, small) {
+    const h = this._h, dk = lang(h) === "da", out = [];
+    for (const x of r.moist) if (this._st(x)?.state === "on") out.push(`<span class="flag bad"><ha-icon icon="mdi:water-alert"></ha-icon>${small ? "" : dk ? "Vand!" : "Water!"}</span>`);
+    for (const x of r.status) { const v = this._st(x)?.state; if (v && !/^(ledig|free|off|unknown|unavailable|none|frei|vrij|ledigt?)$/i.test(v)) out.push(`<span class="flag busy"><ha-icon icon="mdi:shower-head"></ha-icon>${small ? "" : esc(v)}</span>`); }
+    const low = r.batt.map((x) => [x, num(this._st(x)?.state)]).filter(([, v]) => v != null && v <= 15);
+    if (low.length) out.push(`<span class="flag low"><ha-icon icon="mdi:battery-10"></ha-icon>${small ? "" : `${dk ? "Lavt batteri" : "Low battery"} · ${esc(this._short(this._st(low[0][0]).attributes.friendly_name || "", r.name))} ${Math.round(low[0][1])} %`}</span>`);
+    return out.join("");
   }
   _ucSlot(c) { return `<div class="emb uc" data-keep data-uc="${esc(JSON.stringify(c))}" data-key="uc:${hashCfg(c)}" style="${tokenStyle(this._c.design)}"></div>`; }
   // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
@@ -1359,7 +1472,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
-      else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
+      else if (a === "toggle") this._call(id.split(".")[0] === "switch" ? "switch" : "light", "toggle", { entity_id: id });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
       else if (a === "edit") this._startEdit();
@@ -1400,6 +1513,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "lock") this._call("lock", "lock", { entity_id: id.split(",") });
+      else if (a === "script") { this._call("script", "turn_on", { entity_id: id }); el.classList.add("ran"); setTimeout(() => el.classList.remove("ran"), 1200); }
+      else if (a === "src") this._call("media_player", "select_source", { entity_id: id, source: el.dataset.s });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
       else if (a === "mood") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
@@ -1421,6 +1536,7 @@ class DashPilotCard extends HTMLElement {
       if (el.dataset?.act === "covpos") return this._call("cover", "set_cover_position", { entity_id: el.dataset.id, position: parseInt(el.value, 10) });
       if (el.dataset?.act === "covtilt") return this._call("cover", "set_cover_tilt_position", { entity_id: el.dataset.id, tilt_position: parseInt(el.value, 10) });
       if ("epage" in (el.dataset || {})) { this._ucFor = el.value; this._sig = null; this._render(); return; }
+      if (el.dataset?.act === "vol") return this._call("media_player", "volume_set", { entity_id: el.dataset.id, volume_level: parseInt(el.value, 10) / 100 });
       if (el.dataset?.act !== "bri") return;
       const r = this._home.rooms.find((x) => x.id === el.dataset.area); if (!r) return;
       const v = parseInt(el.value, 10);
@@ -1630,6 +1746,30 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .gpw .emb{margin-top:0}
 .emb,.ep{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--dp-radius,26px)}
 .emb>*,.ep>*{display:block;height:max-content}
+/* the day's plans */
+.agenda{margin:0 0 14px}.agenda h3{margin-bottom:6px}
+.ag{display:flex;align-items:baseline;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.ag:first-of-type{border-top:0}
+.agt{flex:none;width:72px;font-variant-numeric:tabular-nums;opacity:.7;font-size:13px}.agn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agw{flex:none;font-size:11.5px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--dp-accent,#7dffcf) 18%,transparent);color:var(--dp-accent,#7dffcf)}
+.d-paper .agw{background:#000;color:#fff}
+/* bins due soon: a gentle pulse */
+.nc[data-soon] ha-icon{animation:soon 1.6s ease-in-out infinite}@keyframes soon{50%{opacity:.35}}
+/* a room's shortcuts */
+.scs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px}
+.sc{display:flex;align-items:center;gap:9px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;text-align:left;--mdc-icon-size:20px}
+.sc span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc.on{background:color-mix(in srgb,var(--dp-accent,#7dffcf) 20%,transparent);border-color:color-mix(in srgb,var(--dp-accent,#7dffcf) 55%,transparent)}
+.sc.run ha-icon{color:var(--dp-accent,#7dffcf)}.sc.ran{animation:ran 1.2s}@keyframes ran{30%{transform:scale(.96);background:color-mix(in srgb,var(--dp-accent,#7dffcf) 30%,transparent)}}
+.d-paper .sc{background:#fff;border:2px solid #000}.d-paper .sc.on{background:#000;color:#fff}.d-paper .sc.run ha-icon{color:inherit}
+/* a room's small flags */
+.flag{display:inline-flex;align-items:center;gap:4px;margin-right:10px;font-size:12px;--mdc-icon-size:15px}
+.flag.bad{color:#ff6b6b}.flag.busy{color:#ffb35c}.flag.low{color:#ffd166}
+.tflags{display:inline-flex;gap:2px;margin-left:auto;margin-right:6px}.tflags .flag{margin:0}
+.d-paper .flag{color:#000;font-weight:700}
+/* a speaker's volume and source */
+.vol{display:flex;align-items:center;gap:10px;margin-top:12px;--mdc-icon-size:18px;opacity:.9}
+.vol input{flex:1;accent-color:var(--dp-accent,#7dffcf)}
+.srcs{margin-top:8px}
 /* right now: chips for this time of day */
 .nows{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
 .nc{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;--mdc-icon-size:17px}

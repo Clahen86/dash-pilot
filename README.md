@@ -38,6 +38,8 @@ On a tablet on the wall, after two quiet minutes the home page turns into a calm
 
 - **Builds itself** from your areas, floors and devices: lights, temperature, humidity, CO₂, presence, climate, media players, blinds and curtains, robot vacuums and machines are found in every room.
 - **One sentence about the house**: "Good afternoon. The dishwasher is done in 12 min and power is cheap 03:00–06:00."
+- **Today**: the day's plans from your calendars, the kids' school day and bin day - found by themselves.
+- **Shortcuts in each room**: its scripts and plain switches, speaker volume and source, and small flags for water, low battery and an occupied bathroom.
 - **Follows the day**: weather and cheap power in the morning, Cosy or Film with one tap in the evening, open windows, unlocked doors and lights left on at night.
 - **The real weather on the sky**: rain, snow, clouds, fog and storms, and Horizon's colours follow the real sun.
 - **Wall screen**: on a tablet, after two quiet minutes, a calm clock with the sentence about the house, dimmed at night.
