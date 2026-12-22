@@ -1586,6 +1586,19 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{filter:blur(48px) saturate(.55) brightness(.7)}
 .wx-fog .sky{filter:blur(60px) saturate(.35) brightness(.9)}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
+/* Nordlys through the day: faint by day, the aurora flares and dances at night */
+.d-nordlys.sun-day{background:#0a0c18}.d-nordlys.sun-day .sky{opacity:.42}
+.d-nordlys.sun-night .sky{filter:blur(42px) saturate(1.35) brightness(1.12)}
+.d-nordlys.sun-night .sky i{animation-duration:13s}.d-nordlys.sun-night .sky .a2{animation-duration:17s}.d-nordlys.sun-night .sky .a3{opacity:.8;animation-duration:21s}
+/* Dybhav through the day: light turquoise water with sunbeams by day, the deep dark sea at night */
+.d-dybhav.sun-day{background:radial-gradient(130% 60% at 50% 0%,#2aa7d6 0%,#0c5f92 42%,#03253f 85%)}
+.d-dybhav.sun-day .wrap::before{content:"";position:absolute;inset:0 0 auto 0;height:620px;pointer-events:none;
+  background:repeating-linear-gradient(100deg,rgba(200,245,255,.10) 0 22px,transparent 22px 70px);-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent);animation:beams 9s ease-in-out infinite alternate}
+@keyframes beams{from{transform:translateX(-20px)}to{transform:translateX(20px)}}
+.d-dybhav.sun-night{background:radial-gradient(130% 60% at 50% 0%,#06243f 0%,#020f1f 50%,#010610 90%)}
+.d-dybhav.sun-night .wrap::after{opacity:.95;background-size:120px 160px,80px 110px}
+/* E-papir at night: white on black, so a wall screen doesn't light up a dark room */
+.d-paper.sun-night{filter:grayscale(1) contrast(1.08) invert(1)}
 /* Horisont: the sky's colour from where the real sun is */
 .d-sol.sun-day{background:linear-gradient(180deg,#8fc6ff 0px,#ffc59a 260px,#d97aa0 460px,#4a2456 680px,#1b0c18 950px)}
 .d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
