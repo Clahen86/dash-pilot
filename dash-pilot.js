@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -187,6 +187,67 @@ class DashPilotCard extends HTMLElement {
     const n = fold(room.name);
     return (p.pipelines.filter((x) => fold(x.name).includes(n)).sort((a, b) => a.name.length - b.name.length)[0])?.id || null;
   }
+  // Our own voice window: the room's assistant, told which room you are in (a device in the room goes along, so
+  // "turn off the light" means this room - HA finds the area from the device). Falls back to HA's window.
+  async _voice(pipeline, roomId) {
+    const room = this._home.rooms.find((r) => r.id === roomId);
+    const conn = this._h.connection;
+    if (!navigator.mediaDevices?.getUserMedia || !conn?.socket) return this._assist(pipeline);
+    let device = null;
+    if (room) for (const id of [...room.lights, ...room.media, ...room.climate, ...room.covers, ...room.temp, ...room.occ]) { const d = this._h.entities?.[id]?.device_id; if (d) { device = d; break; } }
+    this._vo = { state: "listen", heard: "", reply: "", room: room?.name || "" };
+    this._sig = null; this._render();
+    let stream, ctx, proc, unsub, handler = null, ended = false;
+    const queue = [];
+    const stopMic = () => { try { proc?.disconnect(); ctx?.close(); stream?.getTracks().forEach((t) => t.stop()); } catch (e) { /* closed */ } };
+    const finishAudio = () => { if (ended) return; ended = true; stopMic(); if (handler != null) conn.socket.send(new Uint8Array([handler])); };
+    this._voStop = finishAudio;
+    this._voClose = () => { finishAudio(); unsub?.(); this._vo = null; this._sig = null; this._render(); };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) { this._vo = null; this._sig = null; this._render(); return this._assist(pipeline); }
+    ctx = new AudioContext();
+    const src = ctx.createMediaStreamSource(stream);
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+    const ratio = ctx.sampleRate / 16000;
+    proc.onaudioprocess = (ev) => {
+      if (ended) return;
+      const inp = ev.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), pcm = new Int16Array(n);
+      for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+      const bytes = new Uint8Array(pcm.buffer), msg = new Uint8Array(bytes.length + 1);
+      msg.set(bytes, 1);
+      if (handler == null) queue.push(msg); else { msg[0] = handler; conn.socket.send(msg); }
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    const run = { type: "assist_pipeline/run", start_stage: "stt", end_stage: "tts", input: { sample_rate: 16000 }, pipeline,
+      conversation_id: this._convId?.[roomId] || null, ...(device ? { device_id: device } : {}) };
+    unsub = await conn.subscribeMessage((ev) => {
+      const d = ev.data || {};
+      if (ev.type === "run-start") { handler = d.runner_data?.stt_binary_handler_id; queue.forEach((m) => { m[0] = handler; conn.socket.send(m); }); queue.length = 0; }
+      else if (ev.type === "stt-vad-end" || ev.type === "stt-end") { finishAudio(); if (d.stt_output) this._vo.heard = d.stt_output.text; this._vo.state = "think"; }
+      else if (ev.type === "intent-end") {
+        const out = d.intent_output || {};
+        this._convId = { ...(this._convId || {}), [roomId]: out.conversation_id };
+        this._vo.reply = out.response?.speech?.plain?.speech || ""; this._vo.state = "reply";
+      }
+      else if (ev.type === "tts-end" && d.tts_output?.url) { try { new Audio(d.tts_output.url).play(); } catch (e) { /* no sound */ } }
+      else if (ev.type === "error") { finishAudio(); this._vo.state = "error"; this._vo.reply = d.message || d.code || "Fejl"; }
+      else if (ev.type === "run-end") { unsub?.(); setTimeout(() => { if (this._vo && this._vo.state !== "listen") { this._vo = null; this._sig = null; this._render(); } }, 6000); }
+      this._sig = null; this._render();
+    }, run);
+  }
+  _voiceHtml() {
+    const v = this._vo; if (!v) return "";
+    const da = lang(this._h) === "da";
+    const head = { listen: da ? "Jeg lytter …" : "Listening …", think: da ? "Et øjeblik …" : "One moment …", reply: "", error: da ? "Det gik ikke" : "That didn't work" }[v.state];
+    return `<div class="vo ${v.state}"><button class="vo-x" data-act="vo-close" aria-label="Luk"><ha-icon icon="mdi:close"></ha-icon></button>
+      ${v.room ? `<div class="vo-room">${esc(v.room)}</div>` : ""}
+      <button class="orb" data-act="vo-stop" aria-label="Stop"><span></span></button>
+      <div class="vo-head">${esc(head)}</div>
+      ${v.heard ? `<div class="vo-heard">“${esc(v.heard)}”</div>` : ""}
+      ${v.reply ? `<div class="vo-reply">${esc(v.reply)}</div>` : ""}</div>`;
+  }
+
   // HA's own Assist window: through a hidden button card, which runs HA's action handling itself (a plain
   // "hass-action" event isn't picked up everywhere, e.g. in the companion app's panel views)
   async _assist(pipeline) {
@@ -427,7 +488,7 @@ class DashPilotCard extends HTMLElement {
     const moods = (moodSel?.attributes?.options || []).filter((o) => MOOD[o]);
     let html = `<div class="wrap room" style="--c:${n.glow}">
       <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
-      <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
+      <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" data-room="${esc(r.id)}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
     if (r.lights.length) html += this._lightBlock(r, false);
@@ -461,7 +522,7 @@ class DashPilotCard extends HTMLElement {
     this._loadPipelines();
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
+    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}${this._voiceHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -476,7 +537,9 @@ class DashPilotCard extends HTMLElement {
       const a = el.dataset.act, id = el.dataset.id;
       if (a === "room") this._go(`${this._base()}/${id}`);
       else if (a === "back") this._go(`${this._base()}/home`);
-      else if (a === "assist") this._assist(id);
+      else if (a === "assist") this._voice(id, el.dataset.room || null);
+      else if (a === "vo-stop") this._voStop?.();
+      else if (a === "vo-close") this._voClose?.();
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -562,6 +625,18 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.vo{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center;
+  background:radial-gradient(80% 60% at 50% 40%,rgba(107,77,255,.35),rgba(5,4,11,.92));backdrop-filter:blur(18px)}
+.vo-x{position:absolute;top:calc(18px + env(safe-area-inset-top,0px));right:18px;width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center}
+.vo-room{font-size:12px;letter-spacing:.24em;text-transform:uppercase;opacity:.7}
+.orb{width:150px;height:150px;border-radius:50%;position:relative;display:grid;place-items:center}
+.orb span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#2bd6a2,#6b4dff,#ff4fb8,#2bd6a2);filter:blur(16px);animation:spin 4s linear infinite}
+.orb::after{content:"";position:absolute;inset:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff,#b7fff0 30%,#6b4dff 75%);box-shadow:0 0 60px rgba(125,255,207,.6)}
+.vo.listen .orb::after{animation:pulse 1.1s ease-in-out infinite}
+.vo.think .orb span{animation-duration:1.2s}
+.vo.error .orb span{background:conic-gradient(#ff6b6b,#ff4fb8,#ff6b6b)}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{transform:scale(.9)}}
+.vo-head{font-size:15px;opacity:.8;letter-spacing:.04em}.vo-heard{font-size:22px;font-weight:300;max-width:520px}.vo-reply{font-size:19px;font-weight:500;max-width:520px;line-height:1.35}
 .mic{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;margin-top:10px;color:#05040b;
   background:radial-gradient(circle at 35% 30%,#b7fff0,#7dffcf 45%,#6b4dff);box-shadow:0 0 22px rgba(125,255,207,.55),0 0 50px rgba(107,77,255,.35)}
 .mic ha-icon{--mdc-icon-size:24px}
