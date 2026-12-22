@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.7.0";
+const VERSION = "0.8.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -179,7 +179,7 @@ class DashPilotCard extends HTMLElement {
     }
     const s = this._signature();
     if (s !== this._sig) { this._sig = s; this._render(); }
-    else if (this._epEl) this._epEl.hass = h;
+    else for (const el of Object.values(this._emb || {})) el.hass = h;
   }
   get t() { return T[lang(this._h)] || T.en; }
   _st(id) { return id ? this._h.states[id] : undefined; }
@@ -438,6 +438,14 @@ class DashPilotCard extends HTMLElement {
     const t = this.t, h = this._h, all = this._home.rooms;
     const withC = all.filter((r) => r.climate.length);
     const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
+    const vp = !!(customElements.get("varmepilot-card") && this._st("sensor.varmepilot"));
+    const saved = this._st("sensor.varmepilot")?.attributes?.saved;
+    const da = lang(h) === "da";
+    if (vp) return `<div class="wrap">${this._header(t.heat)}
+      <div class="slot">${saved && saved.pct != null ? `<div class="saved"><b>${saved.pct > 0 ? (da ? "Sparet " : "Saved ") : ""}${fmt(h, Math.abs(saved.pct), 0)} %</b><span>${da ? "fjernvarme" : "heating"}${saved.since ? (da ? " siden " : " since ") + new Date(saved.since).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" }) : ""}${saved.pm != null ? ` · ± ${fmt(h, saved.pm, 0)} %` : ""}${saved.sure ? "" : (da ? " · endnu usikkert" : " · not sure yet")}</span><em>Varmepilot</em></div>` : ""}</div>
+      <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}</div>
+      ${this._st("sensor.varmepilot").attributes.vent ? `<div class="emb card0" data-keep data-card="varmepilot-vent-card"></div>` : ""}
+      <div class="emb card0" data-keep data-card="varmepilot-card"></div></div>`;
     return `<div class="wrap">${this._header(t.heat)}
       ${this._st("sensor.varmepilot")?.attributes?.sentence ? `<div class="say">${esc(this._st("sensor.varmepilot").attributes.sentence)}</div>` : ""}
       <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}${(this._home.fans || []).map((f) => this._ventBlock(f)).join("")}${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
@@ -467,12 +475,19 @@ class DashPilotCard extends HTMLElement {
     return tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : "";
   }
   _epCard() { return !!(customElements.get("energipilot-card") && this._st("sensor.energipilot")); }
+  // our apps' own cards, kept alive between renders (Energy Pilot, Varmepilot)
   _mountEp() {
+    this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
-    if (!slot) return;
-    if (!this._epEl) { this._epEl = document.createElement("energipilot-card"); try { this._epEl.setConfig({ type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }); } catch (e) { /* older card */ } }
-    if (this._epEl.parentElement !== slot) slot.appendChild(this._epEl);
-    this._epEl.hass = this._h;
+    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" });
+    for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]")) this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card });
+  }
+  _embed(slot, tag, cfg) {
+    if (!customElements.get(tag)) return;
+    let el = this._emb[tag];
+    if (!el) { el = this._emb[tag] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
+    if (el.parentElement !== slot) slot.appendChild(el);
+    el.hass = this._h;
   }
 
   // --- room ---
@@ -627,6 +642,10 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.emb{position:relative;margin-top:12px}
+.saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
+  background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
+.saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
 .vrow{display:flex;align-items:center;gap:12px;margin-top:12px}
 .pipes{display:flex;align-items:center;gap:12px;margin-top:14px}
 .pipe{flex:none;width:86px;padding:10px;border-radius:18px;text-align:center}.pipe b{display:block;font-size:24px;font-weight:300}.pipe small{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
