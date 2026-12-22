@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.10.1";
+const VERSION = "0.11.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", kinds: { curtain: "Gardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +39,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", kinds: { curtain: "Curtain", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
@@ -119,7 +119,7 @@ function buildHome(h) {
     else if (domain === "binary_sensor" && ["occupancy", "presence", "motion"].includes(d)) r.occ.push(id);
     else if (domain === "climate") r.climate.push(id);
     else if (domain === "media_player") r.media.push(id);
-    else if (domain === "cover") r.covers.push(id);
+    else if (domain === "cover" && !["damper", "garage", "gate", "door"].includes(d)) r.covers.push(id);
   }
   for (const r of Object.values(rooms)) {
     // a light group stands for its bulbs
@@ -555,14 +555,59 @@ class DashPilotCard extends HTMLElement {
         <div class="mt"><div class="tt">${esc(a.media_title || a.friendly_name)}</div><small>${esc(a.media_artist || a.app_name || a.source || a.friendly_name)}</small></div>
         <div class="ctl"><button data-act="media" data-id="${esc(m)}" data-s="media_previous_track"><ha-icon icon="mdi:skip-previous"></ha-icon></button><button class="p" data-act="media" data-id="${esc(m)}" data-s="media_play_pause"><ha-icon icon="${playing ? "mdi:pause" : "mdi:play"}"></ha-icon></button><button data-act="media" data-id="${esc(m)}" data-s="media_next_track"><ha-icon icon="mdi:skip-next"></ha-icon></button></div></div></div>`;
     }
-    if (r.covers.length) {
-      const c = r.covers[0], s = this._st(c), pos = num(s?.attributes?.current_position);
-      html += `<div class="card"><h3>${t.covers}${pos != null ? `<em>${pos} %</em>` : ""}</h3><div class="blinds">
-        <button class="${s?.state === "open" && pos === 100 ? "on" : ""}" data-act="cover" data-id="${esc(r.covers.join(","))}" data-s="open_cover">${t.up}</button>
-        <button data-act="cover" data-id="${esc(r.covers.join(","))}" data-s="stop_cover">${t.stop}</button>
-        <button class="${s?.state === "closed" ? "on" : ""}" data-act="cover" data-id="${esc(r.covers.join(","))}" data-s="close_cover">${t.down}</button></div></div>`;
-    }
+    for (const c of r.covers) html += this._coverBlock(c, r);
     return html + `</div>`;
+  }
+  // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
+  _coverKind(c) {
+    const s = this._st(c), d = s?.attributes?.device_class, n = fold(`${c} ${s?.attributes?.friendly_name || ""}`);
+    if (d === "curtain") return "curtain";
+    if (d === "shutter") return "shutter";
+    if (d === "shade") return "roller";
+    if (d === "blind") return "venetian";
+    if (/rullegardin|roller|rolgordijn|rollo/.test(n)) return "roller";
+    if (/gardin|curtain|gordijn|vorhang/.test(n)) return "curtain";
+    if (/persienne|lamel|venetian|jalousie|blind/.test(n)) return "venetian";
+    if (/skodde|shutter|rolluik/.test(n)) return "shutter";
+    return "roller";
+  }
+  _coverArt(kind, pos, tilt) {
+    const cover = Math.max(0, Math.min(100, 100 - (pos ?? 0))) / 100;  // how much of the window is covered
+    const W = 120, H = 86, x0 = 8, y0 = 8, w = W - 16, h = H - 16, sun = this._st("sun.sun")?.state === "above_horizon";
+    let art = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="url(#sky)"/>`;
+    if (kind === "curtain") {
+      const half = (w / 2) * Math.max(.12, cover);
+      for (const [x, dir] of [[x0, 1], [x0 + w - half, -1]]) {
+        art += `<rect x="${x}" y="${y0}" width="${half}" height="${h}" fill="var(--c)" opacity=".85"/>`;
+        for (let i = 1; i < 4; i++) art += `<line x1="${x + (half * i) / 4}" y1="${y0}" x2="${x + (half * i) / 4}" y2="${y0 + h}" stroke="rgba(0,0,0,.25)" stroke-width="1.2"/>`;
+      }
+    } else {
+      const lh = h * cover;
+      if (kind === "venetian") {
+        const n = Math.max(1, Math.round(lh / 6)), open = tilt == null ? .45 : 1 - tilt / 100;  // tilt 100 = open
+        for (let i = 0; i < n; i++) art += `<rect x="${x0}" y="${y0 + i * 6}" width="${w}" height="${Math.max(1, 5 * open + .6)}" rx="1" fill="var(--c)" opacity=".9"/>`;
+      } else {
+        art += `<rect x="${x0}" y="${y0}" width="${w}" height="${lh}" fill="var(--c)" opacity="${kind === "shutter" ? .95 : .82}"/>`;
+        if (kind === "shutter") for (let y = y0 + 5; y < y0 + lh; y += 5) art += `<line x1="${x0}" y1="${y}" x2="${x0 + w}" y2="${y}" stroke="rgba(0,0,0,.3)" stroke-width="1"/>`;
+      }
+      art += `<rect x="${x0 - 2}" y="${y0 + lh - 2}" width="${w + 4}" height="4" rx="2" fill="rgba(255,255,255,.75)"/>`;
+    }
+    return `<svg class="win" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sun ? "#7fc8ff" : "#1b2350"}"/><stop offset="1" stop-color="${sun ? "#dff1ff" : "#3a2f6b"}"/></linearGradient></defs>
+      ${art}<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><line x1="${x0 + w / 2}" y1="${y0}" x2="${x0 + w / 2}" y2="${y0 + h}" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/></svg>`;
+  }
+  _coverBlock(c, r) {
+    const t = this.t, s = this._st(c); if (!s) return "";
+    const a = s.attributes, f = a.supported_features || 0, kind = this._coverKind(c);
+    const pos = num(a.current_position) ?? (s.state === "open" ? 100 : s.state === "closed" ? 0 : null);
+    const tilt = num(a.current_tilt_position), canPos = (f & 4) !== 0, canTilt = (f & 128) !== 0;
+    const pick = this._kindOpen === c;
+    return `<div class="card cov" style="--c:${({ curtain: "#c9a27e", roller: "#d8d2c8", venetian: "#e6e1d8", shutter: "#8d97a8" })[kind]}">
+      <h3>${esc(this._short(a.friendly_name || c, r.name))}<button class="kind" data-act="kind" data-id="${esc(c)}">${esc(t.kinds[kind])} ▾</button></h3>
+      ${pick ? `<div class="chips"><span class="ask">${esc(t.kindAsk)}</span>${Object.keys(t.kinds).map((k) => `<button class="${k === kind ? "on" : ""}" data-act="setkind" data-id="${esc(c)}" data-k="${k}">${esc(t.kinds[k])}</button>`).join("")}</div>` : ""}
+      <div class="covrow">${this._coverArt(kind, pos, tilt)}
+        <div class="covctl"><div class="blinds"><button data-act="cover" data-id="${esc(c)}" data-s="open_cover">${t.up}</button><button data-act="cover" data-id="${esc(c)}" data-s="stop_cover">${t.stop}</button><button data-act="cover" data-id="${esc(c)}" data-s="close_cover">${t.down}</button></div>
+          ${canPos ? `<label class="rng"><span>${pos ?? "–"} %</span><input type="range" min="0" max="100" value="${pos ?? 0}" data-act="covpos" data-id="${esc(c)}" aria-label="${esc(a.friendly_name || c)}"></label>` : ""}
+          ${canTilt ? `<label class="rng"><span>${t.tilt} ${tilt ?? "–"} %</span><input type="range" min="0" max="100" value="${tilt ?? 0}" data-act="covtilt" data-id="${esc(c)}" aria-label="${t.tilt}"></label>` : ""}</div></div></div>`;
   }
   _short(name, room) {
     const n = String(name), i = n.toLowerCase().indexOf(String(room).toLowerCase());
@@ -602,9 +647,19 @@ class DashPilotCard extends HTMLElement {
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
       else if (a === "media") this._call("media_player", el.dataset.s, { entity_id: id });
       else if (a === "cover") this._call("cover", el.dataset.s, { entity_id: id.split(",") });
+      else if (a === "kind") { this._kindOpen = this._kindOpen === id ? null : id; this._sig = null; this._render(); }
+      else if (a === "setkind") {
+        const dcOf = { curtain: "curtain", roller: "shade", venetian: "blind", shutter: "shutter" }[el.dataset.k];
+        this._kindOpen = null;
+        this._h.callWS({ type: "config/entity_registry/update", entity_id: id, device_class: dcOf }).catch(() => {});  // HA's own "show as"
+        this._sig = null; this._render();
+      }
     });
     this.shadowRoot.addEventListener("change", (ev) => {
-      const el = ev.target; if (el.dataset?.act !== "bri") return;
+      const el = ev.target;
+      if (el.dataset?.act === "covpos") return this._call("cover", "set_cover_position", { entity_id: el.dataset.id, position: parseInt(el.value, 10) });
+      if (el.dataset?.act === "covtilt") return this._call("cover", "set_cover_tilt_position", { entity_id: el.dataset.id, tilt_position: parseInt(el.value, 10) });
+      if (el.dataset?.act !== "bri") return;
       const r = this._home.rooms.find((x) => x.id === el.dataset.area); if (!r) return;
       const v = parseInt(el.value, 10);
       if (v <= 0) this._call("light", "turn_off", { entity_id: r.lights });
@@ -680,6 +735,12 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
+.cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}
+.covrow{display:flex;gap:14px;align-items:center;margin-top:12px}
+.win{width:132px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.covctl{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}.covctl .blinds{margin:0}
+.rng{display:flex;flex-direction:column;gap:4px;font-size:12px;opacity:.85}.rng input{width:100%;accent-color:#7dffcf}
 .emb{position:relative;margin-top:12px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
