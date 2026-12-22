@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -160,6 +160,34 @@ function buildHome(h) {
     meters.push({ supply, ret, flow, energy, name: h.devices?.[h.entities[supply].device_id]?.name || "" });
   }
   return { rooms: list, floors, fans, meters };
+}
+
+// ---------- design tokens handed to our apps' own cards (Energy Pilot, Varmepilot, Glow Pilot) ----------
+// They read HA's theme variables plus a few --dp-* of ours, so every design dresses them its own way.
+const TOKENS = {
+  nordlys: { card: "rgba(255,255,255,.06)", panel: "rgba(13,11,24,.92)", bg: "#05040b", fg: "#f4f1ff", muted: "rgba(244,241,255,.68)", faint: "rgba(244,241,255,.5)",
+    line: "rgba(255,255,255,.1)", field: "rgba(255,255,255,.08)", off: "rgba(255,255,255,.16)", accent: "#7dffcf", accent2: "#b59bff", onAccent: "#05040b",
+    fill: "linear-gradient(90deg,#2bd6a2,#7dffcf)", glow: "0 0 16px rgba(125,255,207,.45)", radius: "26px",
+    base: "linear-gradient(165deg,rgba(22,18,40,.94),rgba(10,8,20,.94))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(107,77,255,.25),transparent 62%)" },
+  dybhav: { card: "rgba(40,120,180,.09)", panel: "rgba(3,20,36,.94)", bg: "#010812", fg: "#e8f7ff", muted: "rgba(232,247,255,.7)", faint: "rgba(232,247,255,.5)",
+    line: "rgba(90,200,255,.16)", field: "rgba(90,200,255,.1)", off: "rgba(255,255,255,.14)", accent: "#4ff2ff", accent2: "#7d8bff", onAccent: "#01121f",
+    fill: "linear-gradient(90deg,#0a6aa8,#4ff2ff)", glow: "0 0 18px rgba(79,242,255,.5)", radius: "999px 999px 28px 28px",
+    base: "radial-gradient(130% 90% at 50% 0%,rgba(10,58,99,.95),rgba(1,10,20,.96))", corner: "radial-gradient(80% 60% at 20% 110%,rgba(79,242,255,.18),transparent 62%)" },
+  sol: { card: "rgba(255,200,160,.08)", panel: "rgba(36,17,26,.94)", bg: "#1a0b12", fg: "#fff3ea", muted: "rgba(255,243,234,.72)", faint: "rgba(255,243,234,.5)",
+    line: "rgba(255,190,150,.18)", field: "rgba(255,200,160,.1)", off: "rgba(255,255,255,.16)", accent: "#ffb35c", accent2: "#ff6f91", onAccent: "#2a0f18",
+    fill: "linear-gradient(90deg,#ff6f91,#ffd36b)", glow: "0 0 16px rgba(255,140,90,.5)", radius: "6px",
+    base: "linear-gradient(180deg,rgba(60,24,46,.94),rgba(26,11,18,.96))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(255,111,145,.22),transparent 62%)" },
+  paper: { card: "#fff", panel: "#fff", bg: "#fff", fg: "#000", muted: "#333", faint: "#555", line: "#000", field: "#fff", off: "#ddd", accent: "#000", accent2: "#000",
+    onAccent: "#fff", fill: "#000", glow: "none", radius: "18px", base: "#fff", corner: "linear-gradient(#fff,#fff)" },
+};
+function tokenStyle(design) {
+  const t = TOKENS[design] || TOKENS.nordlys;
+  return [`--ha-card-background:${t.card}`, `--card-background-color:${t.panel}`, `--primary-background-color:${t.bg}`, `--secondary-background-color:${t.field}`,
+    `--primary-text-color:${t.fg}`, `--secondary-text-color:${t.muted}`, `--divider-color:${t.line}`, `--ha-card-border-color:${t.line}`, "--ha-card-border-width:1px",
+    `--ha-card-border-radius:${t.radius}`, "--ha-card-box-shadow:none", `--primary-color:${t.accent}`, `--accent-color:${t.accent2}`, `--text-primary-color:${t.onAccent}`,
+    `--state-icon-color:${t.accent2}`, `--mdc-theme-primary:${t.accent}`, `--switch-checked-color:${t.accent}`,
+    `--dp-accent:${t.accent}`, `--dp-off:${t.off}`, `--dp-field:${t.field}`, "--dp-radius-s:12px", `--dp-fg:${t.fg}`, `--dp-muted:${t.muted}`, `--dp-faint:${t.faint}`,
+    `--dp-line:${t.line}`, `--dp-radius:${t.radius}`, "--dp-shadow:none", `--dp-base:${t.base}`, `--dp-corner:${t.corner}`, `--dp-accent-fill:${t.fill}`, `--dp-accent-glow:${t.glow}`].join(";");
 }
 
 // ---------- the card ----------
@@ -365,9 +393,9 @@ class DashPilotCard extends HTMLElement {
     return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
   }
   _gp(r) { return !!(r.mood && customElements.get("glow-pilot-card")); }
-  _gpSlot(r) { return `<div class="emb" data-keep data-card="glow-pilot-card" data-area="${esc(r.id)}" data-key="gp:${esc(r.id)}"></div>`; }
+  _gpSlot(r, hideName) { return `<div class="emb" data-keep data-card="glow-pilot-card" data-area="${esc(r.id)}" data-key="gp:${esc(r.id)}" style="${tokenStyle(this._c.design)}${hideName ? ";--dp-gp-name:none" : ""}"></div>`; }
   _lightBlock(r, title) {
-    if (this._gp(r)) return this._gpSlot(r);  // Glow Pilot's own card names the room itself
+    if (this._gp(r)) return this._gpSlot(r, !title);  // on the room's own page its name is already in the heading
     const t = this.t, n = this._roomNow(r);
     const on = r.lights.filter((l) => this._st(l)?.state === "on");
     const bri = on.length ? Math.round(on.map((l) => num(this._st(l).attributes.brightness) ?? 255).reduce((a, b) => a + b, 0) / on.length / 2.55) : 0;
@@ -450,8 +478,8 @@ class DashPilotCard extends HTMLElement {
     if (vp) return `<div class="wrap">${this._header(t.heat)}
       <div class="slot">${saved && saved.pct != null ? `<div class="saved"><b>${saved.pct > 0 ? (da ? "Sparet " : "Saved ") : ""}${fmt(h, Math.abs(saved.pct), 0)} %</b><span>${da ? "fjernvarme" : "heating"}${saved.since ? (da ? " siden " : " since ") + new Date(saved.since).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" }) : ""}${saved.pm != null ? ` · ± ${fmt(h, saved.pm, 0)} %` : ""}${saved.sure ? "" : (da ? " · endnu usikkert" : " · not sure yet")}</span><em>Varmepilot</em></div>` : ""}</div>
       <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}</div>
-      ${this._st("sensor.varmepilot").attributes.vent ? `<div class="emb card0" data-keep data-card="varmepilot-vent-card"></div>` : ""}
-      <div class="emb card0" data-keep data-card="varmepilot-card"></div></div>`;
+      ${this._st("sensor.varmepilot").attributes.vent ? `<div class="emb card0" data-keep data-card="varmepilot-vent-card" data-key="vpv" style="${tokenStyle(this._c.design)}"></div>` : ""}
+      <div class="emb card0" data-keep data-card="varmepilot-card" data-key="vp" style="${tokenStyle(this._c.design)}"></div></div>`;
     return `<div class="wrap">${this._header(t.heat)}
       ${this._st("sensor.varmepilot")?.attributes?.sentence ? `<div class="say">${esc(this._st("sensor.varmepilot").attributes.sentence)}</div>` : ""}
       <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}${(this._home.fans || []).map((f) => this._ventBlock(f)).join("")}${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
@@ -466,7 +494,7 @@ class DashPilotCard extends HTMLElement {
     const ep = this._epCard();  // Energy Pilot shows it all: none of our own energy cards then
     return `<div class="wrap">${this._header(t.energy)}
       <div class="slot">${ep ? "" : this._tiles()}</div>
-      <div class="ep" data-keep></div>
+      <div class="ep" data-keep style="${tokenStyle(this._c.design)}"></div>
       <div class="list">${ep ? "" : rows.join("")}</div>
       <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
   }
@@ -653,15 +681,7 @@ ha-icon{--mdc-icon-size:21px}
 .emb{position:relative;margin-top:12px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
-/* our apps' own cards dressed in the design: they read HA's theme variables, so the design hands them its own */
-.emb,.ep{--ha-card-background:var(--card);--card-background-color:rgba(13,11,24,.92);--primary-background-color:#05040b;--secondary-background-color:rgba(255,255,255,.07);
-  --primary-text-color:var(--fg);--secondary-text-color:rgba(244,241,255,.68);--divider-color:var(--line);--ha-card-border-color:var(--line);--ha-card-border-width:1px;
-  --ha-card-border-radius:26px;--ha-card-box-shadow:none;--primary-color:#7dffcf;--accent-color:#b59bff;--text-primary-color:#05040b;--state-icon-color:#b59bff;
-  --mdc-theme-primary:#7dffcf;--switch-checked-color:#7dffcf;--paper-slider-active-color:#7dffcf;backdrop-filter:blur(14px);
-  /* Dash Pilot's own tokens: our apps' cards use them for the few colours the HA theme has no name for */
-  --dp-accent:#7dffcf;--dp-off:rgba(255,255,255,.16);--dp-field:rgba(255,255,255,.08);--dp-radius-s:12px;
-  --dp-fg:#f4f1ff;--dp-muted:rgba(244,241,255,.7);--dp-faint:rgba(244,241,255,.5);--dp-line:rgba(255,255,255,.1);--dp-radius:26px;--dp-shadow:none;
-  --dp-base:linear-gradient(165deg,rgba(22,18,40,.94),rgba(10,8,20,.94));--dp-corner:radial-gradient(120% 70% at 100% 108%,rgba(107,77,255,.25),transparent 62%)}
+.emb,.ep{backdrop-filter:blur(14px)}
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
 .saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
