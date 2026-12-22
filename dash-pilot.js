@@ -505,7 +505,8 @@ class DashPilotCard extends HTMLElement {
     return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
       <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
-        ${!title && this._pipeFor(null) ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>`;
+        ${!title && this._pipeFor(null) && this._c.design !== "sol" ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>
+      ${!title && this._pipeFor(null) && this._c.design === "sol" ? `<button class="mic hmic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}`;
   }
   // Horisont: the day as an arc - where the sun is, when it rose and sets
   _sunArc() {
@@ -1747,7 +1748,10 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-sol .sky{display:none}
 .d-sol .sunarc{position:absolute;left:0;right:0;top:0;width:100%;max-width:760px;margin:0 auto;pointer-events:none}
 .d-sol .home .top{margin-top:96px;justify-content:center;text-align:center}.d-sol .home .top>div:first-child{width:100%}
-.d-sol .home .wx{position:absolute;right:0;top:-80px}
+.d-sol .home .wx{position:absolute;right:0;top:-92px;margin:0}
+/* the microphone in the top left corner - the sun's arc never goes there, and it can't reach into the clock */
+.d-sol .hmic{position:absolute;left:18px;top:20px;margin:0;width:46px;height:46px;z-index:2}
+@container (min-width:900px){.d-sol .home .hl .hmic{left:0;top:0}.d-sol .home .top{margin-top:118px}}
 .d-sol .time{font-weight:400}.d-sol .say{font-style:italic;text-align:center;margin:30px auto 18px}
 .d-sol .rooms{display:flex;flex-direction:column;gap:0;margin:0 -18px}
 .d-sol .r{aspect-ratio:auto;border-radius:0;border:0;border-top:1px solid var(--line);background:transparent;flex-direction:row;align-items:center;gap:14px;padding:16px 22px 16px 26px}
