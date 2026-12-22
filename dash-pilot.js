@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -184,6 +184,10 @@ class DashPilotCard extends HTMLElement {
         || p.pipelines.find((x) => !roomNames.some((n) => fold(x.name).includes(n)));
       return house?.id || null;
     }
+    // one assistant for the whole house is enough: the room goes along with the question (a device in it).
+    // Only without one, a room's own assistant (named after it) is used.
+    const house = this._pipeFor(null);
+    if (house) return house;
     const n = fold(room.name);
     return (p.pipelines.filter((x) => fold(x.name).includes(n)).sort((a, b) => a.name.length - b.name.length)[0])?.id || null;
   }
