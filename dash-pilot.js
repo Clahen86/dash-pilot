@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.11.2";
+const VERSION = "0.12.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", machinesT: "Maskiner", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +39,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", machinesT: "Machines", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
@@ -101,7 +101,7 @@ function buildHome(h) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, icon: a.icon, ...kindOf(a.name),
       lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], mood: null };
   }
-  const moods = [], fans = [];
+  const moods = [], fans = [], vacuums = [], machines = [];
   for (const [id, e] of Object.entries(h.entities || {})) {
     if (e.hidden || e.entity_category) continue;
     const st = h.states[id];
@@ -109,6 +109,8 @@ function buildHome(h) {
     const domain = id.split(".")[0];
     if (domain === "select" && e.platform === "glow_pilot") { moods.push(id); continue; }
     if (domain === "fan") { fans.push(id); continue; }  // ventilation: shown for the whole house
+    if (domain === "vacuum") { vacuums.push(id); continue; }
+    if (domain === "sensor" && e.platform === "appliance_watch" && (e.translation_key === "status" || (st.attributes.kind && "finish_time" in st.attributes))) { machines.push(id); continue; }
     const r = rooms[areaOf(h, id)];
     if (!r) continue;
     const d = dc(h, id);
@@ -159,7 +161,7 @@ function buildHome(h) {
     const energy = ids.find((id) => dc(h, id) === "energy" && /heat|varme/.test(nm(id))) || ids.find((id) => dc(h, id) === "energy");
     meters.push({ supply, ret, flow, energy, name: h.devices?.[h.entities[supply].device_id]?.name || "" });
   }
-  return { rooms: list, floors, fans, meters };
+  return { rooms: list, floors, fans, meters, vacuums, machines };
 }
 
 // ---------- design tokens handed to our apps' own cards (Energy Pilot, Varmepilot, Glow Pilot) ----------
@@ -498,6 +500,20 @@ class DashPilotCard extends HTMLElement {
       <div class="list">${ep ? "" : rows.join("")}</div>
       <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
   }
+  _vacBlock(v) {
+    const t = this.t, s = this._st(v); if (!s) return "";
+    const a = s.attributes, bat = num(a.battery_level) ?? num(this._st(v.replace("vacuum.", "sensor.") + "_battery")?.state);
+    const st = t.vac[s.state] || s.state, run = s.state === "cleaning";
+    return `<div class="card vacc ${run ? "run" : ""}"><h3>${esc(a.friendly_name || v)}<em>${esc(st)}${bat != null ? ` · ${Math.round(bat)} %` : ""}</em></h3>
+      <div class="vrow"><div class="robot ${run ? "on" : ""}"><ha-icon icon="mdi:robot-vacuum"></ha-icon></div>
+      <div class="blinds" style="flex:1;margin:0"><button data-act="vac" data-id="${esc(v)}" data-s="start">${t.start}</button><button data-act="vac" data-id="${esc(v)}" data-s="pause">${t.pause}</button><button data-act="vac" data-id="${esc(v)}" data-s="return_to_base">${t.dock}</button></div></div></div>`;
+  }
+  _machinesHtml() {
+    const t = this.t, aw = customElements.get("appliance-watch-card") && (this._home.machines || []).length;
+    return `<div class="wrap">${this._header(t.machinesT)}
+      ${aw ? `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw" style="${tokenStyle(this._c.design)}"></div>` : ""}
+      <div class="stack">${(this._home.vacuums || []).map((v) => this._vacBlock(v)).join("")}</div></div>`;
+  }
   _tiles() {
     const t = this.t, h = this._h;
     const ep = this._ep(), soc = ep?.roles?.battery_soc ? num(this._st(ep.roles.battery_soc)?.state) : null;
@@ -640,7 +656,7 @@ class DashPilotCard extends HTMLElement {
     if (!this._h || !this._home) return;
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
@@ -661,6 +677,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
+      else if (a === "vac") this._call("vacuum", el.dataset.s, { entity_id: id });
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -759,6 +776,8 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.robot{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);flex:none}.robot ha-icon{--mdc-icon-size:30px}
+.robot.on{background:linear-gradient(135deg,#2bd6a2,#6b4dff);color:#05040b;animation:wob 2.4s ease-in-out infinite}@keyframes wob{50%{transform:translateX(6px) rotate(8deg)}}
 .kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
 .cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}
 .covrow{display:flex;gap:14px;align-items:center;margin-top:12px}
@@ -977,7 +996,7 @@ if (!window.__dashPilotVoice) {
 class DashPilotStrategy {
   static async generate(config, hass) {
     const design = config.design || "nordlys";
-    const { rooms, fans } = buildHome(hass);
+    const { rooms, fans, vacuums, machines } = buildHome(hass);
     const da = lang(hass) === "da";
     const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...extra });
     return {
@@ -986,6 +1005,7 @@ class DashPilotStrategy {
         { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
         ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
         ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
+        ...(machines.length || vacuums.length ? [{ title: da ? "Maskiner" : "Machines", path: "maskiner", type: "panel", icon: "mdi:washing-machine", cards: [card({ mode: "machines" })] }] : []),
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
