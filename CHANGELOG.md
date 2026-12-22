@@ -10,6 +10,7 @@ Newest first. Each version lists what changed since the one before.
 - The home page follows the day: in the morning the weather and cheap power, in the evening one tap for Cosy or Film in the living room, and at night open windows and doors, an unlocked door and "Turn off 5 lights". Dinner shows from midday to evening, and a finished machine says so
 - The sky follows the real weather: rain, snow, clouds, fog and a storm's flashes. Sunset takes its colours from where the sun really is, from a light day sky to a deep night
 - Wall screen: on a tablet, after two quiet minutes on the home page, a calm screen with a big clock, the date and the sentence about the house, dimmed at night. A touch wakes it
+- The Sunset design is now called Horizon: it follows the sun all day, not only at sunset ("sunset" in YAML still works)
 - Rooms are recognised by the word that comes first ("Gang stueetagen" is a hallway, not a living room)
 
 ## 0.22.1 – 2026-12-22

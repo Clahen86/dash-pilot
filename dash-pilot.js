@@ -64,8 +64,8 @@ const WXI = { sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", pa
 // the sky follows the real weather: rain, snow, clouds, fog, a storm
 const wxKind = (c) => /pour|rain|hail/.test(c || "") ? (/lightning/.test(c) ? "storm" : "rain") : /snow/.test(c || "") ? "snow" : /lightning/.test(c || "") ? "storm" :
   /fog/.test(c || "") ? "fog" : /cloud/.test(c || "") && c !== "partlycloudy" ? "cloud" : "";
-// English names work in the YAML too: aurora, deep-sea, sunset, e-paper
-const DESIGN_ALIAS = { aurora: "nordlys", "deep-sea": "dybhav", deepsea: "dybhav", ocean: "dybhav", sunset: "sol", solnedgang: "sol", "e-paper": "paper", epaper: "paper", "e-papir": "paper" };
+// English names work in the YAML too: aurora, deep-sea, horizon (once "sunset"), e-paper
+const DESIGN_ALIAS = { aurora: "nordlys", "deep-sea": "dybhav", deepsea: "dybhav", ocean: "dybhav", sunset: "sol", solnedgang: "sol", horizon: "sol", horisont: "sol", "e-paper": "paper", epaper: "paper", "e-papir": "paper" };
 const designKey = (d) => { const k = String(d || "nordlys").toLowerCase(); return DESIGN_ALIAS[k] || (["nordlys", "dybhav", "sol", "paper"].includes(k) ? k : "nordlys"); };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
   away: ["Ude", "Away"], summer: ["Sommer", "Summer"], fireplace: ["Brændeovn", "Fireplace"], night: ["Nat", "Night"], boost: ["Boost", "Boost"], eco: ["Eco", "Eco"],
@@ -507,7 +507,7 @@ class DashPilotCard extends HTMLElement {
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>`;
   }
-  // Solnedgang: the day as an arc - where the sun is, when it rose and sets
+  // Horisont: the day as an arc - where the sun is, when it rose and sets
   _sunArc() {
     const s = this._st("sun.sun"); if (!s) return "";
     const a = s.attributes, up = s.state === "above_horizon", hm = (x) => x ? new Date(x).toLocaleTimeString(this._h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }) : "";
@@ -631,7 +631,7 @@ class DashPilotCard extends HTMLElement {
     return `<div class="wrap home editing">${this._header()}
       <div class="say small">${dk ? "Træk rummene på plads. Tryk på øjet for at skjule et rum, og på paletten for farve, ikon og navn." : "Drag the rooms into place. Tap the eye to hide a room, the palette for colour, icon and name."}</div>
       <div class="sec"><span>${dk ? "Design" : "Design"}</span></div>
-      <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Solnedgang", "Sunset"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
+      <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Horisont", "Horizon"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
       <div class="floors">${bar}</div>
@@ -1586,7 +1586,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{filter:blur(48px) saturate(.55) brightness(.7)}
 .wx-fog .sky{filter:blur(60px) saturate(.35) brightness(.9)}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
-/* Solnedgang: the sky's colour from where the real sun is */
+/* Horisont: the sky's colour from where the real sun is */
 .d-sol.sun-day{background:linear-gradient(180deg,#8fc6ff 0px,#ffc59a 260px,#d97aa0 460px,#4a2456 680px,#1b0c18 950px)}
 .d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
 /* the wall screen */
@@ -1728,7 +1728,7 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-dybhav .r .s{font-size:10.5px;line-height:1.2}
 .d-dybhav .card{border-radius:34px}.d-dybhav .slider{border-radius:29px}.d-dybhav .m{border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .d-dybhav .fl,.d-dybhav .pill,.d-dybhav .meal,.d-dybhav .tile,.d-dybhav .row{border-radius:999px}
-/* ================= Solnedgang: a sky, the sun's arc, rooms as layers ================= */
+/* ================= Horisont: a sky, the sun's arc, rooms as layers ================= */
 .d-sol{--bg:#1b0c18;--fg:#fff4ea;--card:rgba(255,200,160,.08);--line:rgba(255,190,150,.18);--hl:linear-gradient(90deg,#ffd36b,#ff6f91);
   background:linear-gradient(180deg,#ff9a5a 0px,#ff6a7a 230px,#a8418f 420px,#3b1a4a 620px,#1b0c18 900px);font-family:"DejaVu Serif",Georgia,"Times New Roman",serif}
 .d-sol .sky{display:none}

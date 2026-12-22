@@ -16,9 +16,9 @@ Not just other colours. Every design draws the home in its own way.
 
 ![Deep Sea](images/home-deep-sea.png)
 
-**Sunset** – the sun's arc across the day with sunrise and sunset, rooms as layers in the evening sky.
+**Horizon** – the sun's arc over the horizon with sunrise and sunset. The sky follows the real sun: light by day, a sunset in the evening, deep blue at night. Rooms lie as layers under it.
 
-![Sunset](images/home-sunset.png)
+![Horizon](images/home-sunset.png)
 
 **E-paper** – black and white, bold and calm. Made for wall screens and e-ink displays.
 
@@ -35,7 +35,7 @@ One column on a phone. On a tablet, a computer or a wall screen the house is on 
 - **Builds itself** from your areas, floors and devices: lights, temperature, humidity, CO₂, presence, climate, media players, blinds and curtains, robot vacuums and machines are found in every room.
 - **One sentence about the house**: "Good afternoon. The dishwasher is done in 12 min and power is cheap 03:00–06:00."
 - **Follows the day**: weather and cheap power in the morning, Cosy or Film with one tap in the evening, open windows, unlocked doors and lights left on at night.
-- **The real weather on the sky**: rain, snow, clouds, fog and storms, and Sunset's colours follow the real sun.
+- **The real weather on the sky**: rain, snow, clouds, fog and storms, and Horizon's colours follow the real sun.
 - **Wall screen**: on a tablet, after two quiet minutes, a calm clock with the sentence about the house, dimmed at night.
 - **People** with their photo or initial, home or away – choose who shows up.
 - **Floors** as tabs, with how many rooms have the lights on.
@@ -81,7 +81,7 @@ The Discover page shows the apps you don't have yet – gently, never as a pop-u
 
 4. Save. That's it – the dashboard builds itself. Change the design and the rooms later with the pencil on the home page.
 
-Designs: `aurora`, `deep-sea`, `sunset` and `e-paper`.
+Designs: `aurora`, `deep-sea`, `horizon` and `e-paper`.
 
 Just want one part on another dashboard? Use the card:
 
