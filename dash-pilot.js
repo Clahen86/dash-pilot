@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.1.1";
+const VERSION = "0.2.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -257,14 +257,27 @@ class DashPilotCard extends HTMLElement {
     return plan.map((p) => { const v = num(p.price); const x = hi > lo ? (v - lo) / (hi - lo) : .5; return { x, c: x < .34 ? "#7dffcf" : x > .66 ? "#ff7a7a" : "#ffd36b" }; });
   }
 
-  _homeHtml() {
-    const t = this.t, h = this._h, now = new Date();
+  _header(title) {
+    const h = this._h, now = new Date();
     const time = now.toLocaleTimeString(h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" });
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
+    const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
+    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+      <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${esc(time)}</div>`}<div class="date">${esc(date)}</div></div>
+        <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}</div></div>`;
+  }
+  _floorTabs() {
     const floors = this._home.floors.length ? this._home.floors : [{ floor_id: null, name: "" }];
     const tab = this._floor && floors.some((f) => f.floor_id === this._floor) ? this._floor : floors[0].floor_id;
     const rooms = this._home.rooms.filter((r) => !this._home.floors.length || r.floor === tab || (!r.floor && tab === floors[0].floor_id));
+    const bar = floors.length > 1 ? floors.map((f) => { const n = this._home.rooms.filter((r) => r.floor === f.floor_id && r.lights.some((l) => this._st(l)?.state === "on")).length;
+      return `<button class="fl ${f.floor_id === tab ? "on" : ""}" data-act="floor" data-id="${esc(f.floor_id)}">${esc(f.name)}${n ? `<span class="cnt">${n}</span>` : ""}</button>`; }).join("") : "";
+    return { rooms, bar };
+  }
+  _homeHtml() {
+    const t = this.t, h = this._h;
+    const { rooms, bar } = this._floorTabs();
     const tile = (r) => {
       const n = this._roomNow(r);
       const sub = n.on ? (n.mood ? `${this._moodName(n.moodKey)} · ${t.lightsOn(n.on)}` : t.lightsOn(n.on)) : (n.hum != null && !r.lights.length ? `${Math.round(n.hum)} %` : n.occ ? t.someone : t.off);
@@ -272,42 +285,89 @@ class DashPilotCard extends HTMLElement {
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
-    const mach = this._machines(), plan = this._pricePlan(), now2 = [];
-    for (const m of mach) now2.push(`<div class="row"><ha-icon icon="mdi:washing-machine"></ha-icon><b>${esc(m.name)}</b><div class="bar"><i style="width:${Math.round(m.progress ?? 0)}%"></i></div><small>${m.left != null ? `${m.left} ${t.min}` : ""}</small></div>`);
-    if (plan) now2.push(`<div class="row"><ha-icon icon="mdi:lightning-bolt"></ha-icon><b>${lang(h) === "da" ? "Strøm i dag" : "Power today"}</b><div class="plan">${plan.map((p) => `<i style="height:${20 + p.x * 80}%;background:${p.c}"></i>`).join("")}</div></div>`);
-    const dock = this._energyDock();
-    return `<div class="wrap home">
-      <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
-      <div class="top"><div><div class="time">${esc(time)}</div><div class="date">${esc(date)}</div></div>
-        ${w ? `<div class="wx"><b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState ? h.formatEntityState(Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable")) : w.cond)}</div>` : ""}</div>
+    return `<div class="wrap home">${this._header()}
       <div class="say">${this._sentence()}</div>
-      ${this._topBar()}
-      ${floors.length > 1 ? `<div class="floors">${floors.map((f) => `<button class="fl ${f.floor_id === tab ? "on" : ""}" data-act="floor" data-id="${esc(f.floor_id)}">${esc(f.name)}${(() => { const n = this._home.rooms.filter((r) => r.floor === f.floor_id && r.lights.some((l) => this._st(l)?.state === "on")).length; return n ? `<span class="cnt">${n}</span>` : ""; })()}</button>`).join("")}</div>` : ""}
-      ${rooms.length ? `<div class="rooms">${rooms.map(tile).join("")}</div>` : `<div class="empty">${esc(t.nothing)}</div>`}
-      ${now2.length ? `<div class="sec"><span>${t.now}</span><em>${t.withApps}</em></div><div class="list">${now2.join("")}</div>` : ""}
-      ${this._epCard() ? `<div class="sec"><span>${t.energy}</span><em>Energy Pilot</em></div><div class="ep" data-keep></div>` : ""}
-      ${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}
+      <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
+      <div class="floors">${bar}</div>
+      <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
     </div>`;
   }
-
-  _topBar() {
-    const t = this.t, h = this._h, ppl = this._people();
+  _peopleRow() {
+    return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
+  }
+  _lightBlock(r, title) {
+    const t = this.t, n = this._roomNow(r);
+    const on = r.lights.filter((l) => this._st(l)?.state === "on");
+    const bri = on.length ? Math.round(on.map((l) => num(this._st(l).attributes.brightness) ?? 255).reduce((a, b) => a + b, 0) / on.length / 2.55) : 0;
+    const kel = on.map((l) => num(this._st(l).attributes.color_temp_kelvin)).find((v) => v != null);
+    const moodSel = this._st(r.mood);
+    const moods = (moodSel?.attributes?.options || []).filter((o) => MOOD[o]);
+    return `<div class="card light ${n.on ? "lit" : ""}" style="--c:${n.glow}"><div class="glow"></div>
+      <h3>${title ? `<button class="lnk" data-act="room" data-id="${esc(r.id)}">${esc(r.name)} ›</button>` : t.light}<em>${title ? esc(t.lamps(n.on, n.n)) : r.mood ? "Glow Pilot" : ""}</em></h3>
+      <div class="slider"><i style="width:${bri}%"></i><span>${n.on ? bri + " %" : t.off}</span><b>${kel ? `${kel} K · ${kel < 3300 ? t.warm : t.cold}` : ""}</b>
+      <input type="range" min="0" max="100" value="${bri}" data-act="bri" data-area="${esc(r.id)}" aria-label="${esc(r.name)}"></div>
+      ${moods.length ? `<div class="moods">${moods.map((k) => `<button class="m ${moodSel.state === k ? "on" : ""}" style="--mc:${MOOD[k].c}" data-act="mood" data-id="${esc(r.mood)}" data-opt="${k}"><span class="d"></span>${esc(this._moodName(k))}</button>`).join("")}</div>` : ""}
+      <div class="lamps">${r.lights.map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<button class="lamp ${o ? "" : "off"}" data-act="toggle" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button>`; }).join("")}</div></div>`;
+  }
+  _heatBlock(r, title) {
+    const t = this.t, h = this._h, out = [];
+    for (const c of r.climate) {
+      const s = this._st(c); if (!s) continue;
+      const a = s.attributes, tgt = num(a.temperature), cur = num(a.current_temperature);
+      const lo = num(a.min_temp) ?? 7, hi = num(a.max_temp) ?? 30, pct = tgt != null ? Math.max(0, Math.min(1, (tgt - lo) / (hi - lo))) : 0;
+      const act = { heating: t.heating, idle: t.idle, cooling: t.cooling, off: t.hvacOff }[a.hvac_action] || "";
+      const vp = (h.entities?.[c]?.platform || "").includes("heat_pilot") || c.includes("varmepilot");
+      const hum = this._roomNow(r).hum;
+      out.push(`<div class="card"><h3>${title ? `<button class="lnk" data-act="room" data-id="${esc(r.id)}">${esc(r.name)} ›</button>` : t.heat}${vp ? "<em>Varmepilot</em>" : ""}</h3><div class="climate">
+        <div class="ring" style="--p:${Math.round(pct * 100)}"><div><b>${tgt != null ? fmt(h, tgt) + "°" : "–"}</b><small>${t.target}</small></div></div>
+        <div class="cl-txt"><b>${esc(act)}</b><br>${cur != null ? fmt(h, cur) + "° " + (lang(h) === "da" ? "nu" : "now") : ""}${hum != null ? ` · ${Math.round(hum)} %` : ""}</div>
+        <div class="pm"><button data-act="temp" data-id="${esc(c)}" data-d="0.5">+</button><button data-act="temp" data-id="${esc(c)}" data-d="-0.5">−</button></div></div></div>`);
+    }
+    return out.join("");
+  }
+  _lightsHtml() {
+    const t = this.t, { rooms, bar } = this._floorTabs();
+    const lit = this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on");
+    return `<div class="wrap">${this._header(t.light)}
+      <div class="say">${lit.length ? t.lightsOn(lit.length) : (lang(this._h) === "da" ? "Alt lys er slukket" : "All lights are off")}${lit.length ? ` <button class="pill" data-act="alloff">${lang(this._h) === "da" ? "Sluk alt" : "All off"}</button>` : ""}</div>
+      <div class="floors">${bar}</div>
+      <div class="stack">${rooms.filter((r) => r.lights.length).map((r) => this._lightBlock(r, true)).join("")}</div></div>`;
+  }
+  _heatHtml() {
+    const t = this.t, h = this._h, all = this._home.rooms;
+    const withC = all.filter((r) => r.climate.length);
+    const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
+    return `<div class="wrap">${this._header(t.heat)}
+      <div class="stack">${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
+      ${temps.length ? `<div class="sec"><span>${t.temp}</span></div><div class="list">${temps.map((r) => { const n = this._roomNow(r); return `<button class="row" data-act="room" data-id="${esc(r.id)}"><ha-icon icon="${esc(r.icon)}"></ha-icon><b>${esc(r.name)}</b><small>${fmt(h, n.t)}°${n.hum != null ? ` · ${Math.round(n.hum)} %` : ""}</small></button>`; }).join("")}</div>` : ""}</div>`;
+  }
+  _energyHtml() {
+    const t = this.t, h = this._h;
+    const mach = this._machines(), plan = this._pricePlan(), rows = [];
+    for (const m of mach) rows.push(`<div class="row"><ha-icon icon="mdi:washing-machine"></ha-icon><b>${esc(m.name)}</b><div class="bar"><i style="width:${Math.round(m.progress ?? 0)}%"></i></div><small>${m.left != null ? `${m.left} ${t.min}` : ""}</small></div>`);
+    if (plan) rows.push(`<div class="row"><ha-icon icon="mdi:lightning-bolt"></ha-icon><b>${lang(h) === "da" ? "Strøm i dag" : "Power today"}</b><div class="plan">${plan.map((p) => `<i style="height:${20 + p.x * 80}%;background:${p.c}"></i>`).join("")}</div></div>`);
+    const dock = this._energyDock();
+    return `<div class="wrap">${this._header(t.energy)}
+      <div class="slot">${this._tiles()}</div>
+      <div class="ep" data-keep></div>
+      <div class="list">${rows.join("")}</div>
+      <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
+  }
+  _tiles() {
+    const t = this.t, h = this._h;
     const ep = this._ep(), soc = ep?.roles?.battery_soc ? num(this._st(ep.roles.battery_soc)?.state) : null;
     const price = this._st("sensor.energipilot_pris_nu");
     const pv = price && num(price.state) != null ? num(price.state) : null;
-    let html = "";
-    if (ppl.length) html += `<div class="ppl">${ppl.map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
     const tiles = [];
-    if (soc != null) tiles.push(`<div class="tile"><span class="soc" style="--p:${soc}"><span>${Math.round(soc)}</span></span><div><b>${pv != null ? fmt(h, pv, 2) : Math.round(soc) + " %"}${pv != null ? "<em> kr</em>" : ""}</b><small>${pv != null ? t.priceNow : t.battery}</small></div></div>`);
-    else if (pv != null) tiles.push(`<div class="tile"><div><b>${fmt(h, pv, 2)}<em> kr</em></b><small>${t.priceNow}</small></div></div>`);
-    if (tiles.length) html += `<div class="tiles">${tiles.join("")}</div>`;
-    return html;
+    if (soc != null) tiles.push(`<div class="tile"><span class="soc" style="--p:${soc}"><span>${Math.round(soc)}</span></span><div><b>${Math.round(soc)} %</b><small>${t.battery}</small></div></div>`);
+    if (pv != null) tiles.push(`<div class="tile"><div><b>${fmt(h, pv, 2)}<em> kr</em></b><small>${t.priceNow}${this._cheap() ? ` · ${lang(h) === "da" ? "billig" : "cheap"} ${this._cheap().join("–")}` : ""}</small></div></div>`);
+    return tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : "";
   }
   _epCard() { return !!(customElements.get("energipilot-card") && this._st("sensor.energipilot")); }
   _mountEp() {
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
     if (!slot) return;
-    if (!this._epEl) { this._epEl = document.createElement("energipilot-card"); try { this._epEl.setConfig({ type: "custom:energipilot-card", view: "flow", design: this._c.ep_design || "future" }); } catch (e) { /* older card */ } }
+    if (!this._epEl) { this._epEl = document.createElement("energipilot-card"); try { this._epEl.setConfig({ type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }); } catch (e) { /* older card */ } }
     if (this._epEl.parentElement !== slot) slot.appendChild(this._epEl);
     this._epEl.hass = this._h;
   }
@@ -328,24 +388,8 @@ class DashPilotCard extends HTMLElement {
       <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span><span class="circ ghost"></span></div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
-    if (r.lights.length) {
-      html += `<div class="card light ${n.on ? "lit" : ""}"><div class="glow"></div><h3>${t.light}${r.mood ? "<em>Glow Pilot</em>" : ""}</h3>
-        <div class="slider"><i style="width:${bri}%"></i><span>${n.on ? bri + " %" : t.off}</span><b>${kel ? `${kel} K · ${kel < 3300 ? t.warm : t.cold}` : ""}</b>
-        <input type="range" min="0" max="100" value="${bri}" data-act="bri" data-area="${esc(r.id)}" aria-label="${t.light}"></div>
-        ${moods.length ? `<div class="moods">${moods.map((k) => `<button class="m ${moodSel.state === k ? "on" : ""}" style="--mc:${MOOD[k].c}" data-act="mood" data-id="${esc(r.mood)}" data-opt="${k}"><span class="d"></span>${esc(this._moodName(k))}</button>`).join("")}</div>` : ""}
-        <div class="lamps">${r.lights.map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<button class="lamp ${o ? "" : "off"}" data-act="toggle" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button>`; }).join("")}</div></div>`;
-    }
-    for (const c of r.climate) {
-      const s = this._st(c); if (!s) continue;
-      const a = s.attributes, tgt = num(a.temperature), cur = num(a.current_temperature);
-      const lo = num(a.min_temp) ?? 7, hi = num(a.max_temp) ?? 30, pct = tgt != null ? Math.max(0, Math.min(1, (tgt - lo) / (hi - lo))) : 0;
-      const act = { heating: t.heating, idle: t.idle, cooling: t.cooling, off: t.hvacOff }[a.hvac_action] || "";
-      const vp = (h.entities?.[c]?.platform || "").includes("heat_pilot") || c.includes("varmepilot");
-      html += `<div class="card"><h3>${t.heat}${vp ? "<em>Varmepilot</em>" : ""}</h3><div class="climate">
-        <div class="ring" style="--p:${Math.round(pct * 100)}"><div><b>${tgt != null ? fmt(h, tgt) + "°" : "–"}</b><small>${t.target}</small></div></div>
-        <div class="cl-txt"><b>${esc(act)}</b><br>${cur != null ? fmt(h, cur) + "° " + (lang(h) === "da" ? "nu" : "now") : ""}</div>
-        <div class="pm"><button data-act="temp" data-id="${esc(c)}" data-d="0.5">+</button><button data-act="temp" data-id="${esc(c)}" data-d="-0.5">−</button></div></div></div>`;
-    }
+    if (r.lights.length) html += this._lightBlock(r, false);
+    html += this._heatBlock(r, false);
     for (const m of r.media) {
       const s = this._st(m); if (!s || s.state === "unavailable") continue;
       const a = s.attributes, playing = s.state === "playing";
@@ -372,7 +416,7 @@ class DashPilotCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._home) return;
-    const body = this._c.mode === "room" ? this._roomHtml() : this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
     const root = this.shadowRoot;
@@ -389,6 +433,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
+      else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
       else if (a === "mood") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
       else if (a === "media") this._call("media_player", el.dataset.s, { entity_id: id });
@@ -428,7 +473,7 @@ ha-icon{--mdc-icon-size:21px}
 @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(40px,30px) scale(1.15)}}
 @media (prefers-reduced-motion:reduce){.sky i{animation:none}}
 .top,.say,.rooms,.sec,.list,.dock,.floors,.nav,.hero,.card,.empty{position:relative}
-.top{display:flex;justify-content:space-between;gap:12px}
+.top{display:flex;justify-content:space-between;gap:12px;margin-bottom:16px}
 .time{font-size:84px;font-weight:200;letter-spacing:-.05em;line-height:.9}
 .date{font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;opacity:.72;margin-top:8px}
 .wx{text-align:right;font-size:13px;opacity:.88;margin-top:12px}.wx b{display:block;font-size:30px;font-weight:300}
@@ -465,7 +510,13 @@ ha-icon{--mdc-icon-size:21px}
 .soc{width:48px;height:48px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(#7dffcf calc(var(--p)*1%),rgba(255,255,255,.1) 0)}
 .soc span{width:38px;height:38px;border-radius:50%;background:#0d0b18;display:grid;place-items:center;font-size:12.5px;font-weight:700}
 .fl .cnt{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:rgba(125,255,207,.25);color:#7dffcf;font-size:10.5px;margin-left:6px;padding:0 5px}
-.ep{position:relative;border-radius:26px;overflow:hidden}
+.ep{position:relative;border-radius:26px;overflow:hidden;margin-bottom:12px}
+.ptitle{font-size:46px;font-weight:250;letter-spacing:-.03em;line-height:1}
+.stack{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 12px}
+.lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
+.pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
+.slot{position:relative}
+button.row{width:100%;text-align:left}
 /* room */
 .nav{display:flex;justify-content:space-between;align-items:center}
 .circ{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}.circ.ghost{visibility:hidden}
@@ -511,10 +562,14 @@ class DashPilotStrategy {
   static async generate(config, hass) {
     const design = config.design || "nordlys";
     const { rooms } = buildHome(hass);
+    const da = lang(hass) === "da";
     const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...extra });
     return {
       views: [
-        { title: "Hjem", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
+        { title: da ? "Hjem" : "Home", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
+        ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
+        ...(rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
+        { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
