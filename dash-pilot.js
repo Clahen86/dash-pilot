@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.8.2";
+const VERSION = "0.9.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -71,7 +71,10 @@ const kindOf = (name) => {
 
 // Only what changed is touched, so icons, animations and a slider being dragged stay as they are.
 function morph(from, to) {
-  if (from.nodeType === 1 && from.hasAttribute("data-keep") && to.nodeType === 1 && to.hasAttribute("data-keep")) return;
+  if (from.nodeType === 1 && from.hasAttribute("data-keep") && to.nodeType === 1 && to.hasAttribute("data-keep")) {
+    if ((from.getAttribute("data-key") || "") === (to.getAttribute("data-key") || "")) return;
+    from.replaceWith(to.cloneNode(true)); return;
+  }
   if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to.cloneNode(true)); return; }
   if (from.nodeType === 3 || from.nodeType === 8) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
   if (from.nodeType === 1) {
@@ -361,7 +364,10 @@ class DashPilotCard extends HTMLElement {
   _peopleRow() {
     return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
   }
+  _gp(r) { return !!(r.mood && customElements.get("glow-pilot-card")); }
+  _gpSlot(r) { return `<div class="emb" data-keep data-card="glow-pilot-card" data-area="${esc(r.id)}" data-key="gp:${esc(r.id)}"></div>`; }
   _lightBlock(r, title) {
+    if (this._gp(r)) return this._gpSlot(r);  // Glow Pilot's own card names the room itself
     const t = this.t, n = this._roomNow(r);
     const on = r.lights.filter((l) => this._st(l)?.state === "on");
     const bri = on.length ? Math.round(on.map((l) => num(this._st(l).attributes.brightness) ?? 255).reduce((a, b) => a + b, 0) / on.length / 2.55) : 0;
@@ -479,13 +485,15 @@ class DashPilotCard extends HTMLElement {
   _mountEp() {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
-    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" });
-    for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]")) this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card });
+    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }, "ep");
+    for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]"))
+      this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}) }, s.dataset.key);
   }
-  _embed(slot, tag, cfg) {
+  _embed(slot, tag, cfg, key) {
     if (!customElements.get(tag)) return;
-    let el = this._emb[tag];
-    if (!el) { el = this._emb[tag] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
+    key = key || tag;
+    let el = this._emb[key];
+    if (!el) { el = this._emb[key] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
     if (el.parentElement !== slot) slot.appendChild(el);
     el.hass = this._h;
   }
@@ -643,13 +651,17 @@ ha-icon{--mdc-icon-size:21px}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
 .emb{position:relative;margin-top:12px}
+.gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
+.gpw .emb{margin-top:0}
 /* our apps' own cards dressed in the design: they read HA's theme variables, so the design hands them its own */
 .emb,.ep{--ha-card-background:var(--card);--card-background-color:rgba(13,11,24,.92);--primary-background-color:#05040b;--secondary-background-color:rgba(255,255,255,.07);
   --primary-text-color:var(--fg);--secondary-text-color:rgba(244,241,255,.68);--divider-color:var(--line);--ha-card-border-color:var(--line);--ha-card-border-width:1px;
   --ha-card-border-radius:26px;--ha-card-box-shadow:none;--primary-color:#7dffcf;--accent-color:#b59bff;--text-primary-color:#05040b;--state-icon-color:#b59bff;
   --mdc-theme-primary:#7dffcf;--switch-checked-color:#7dffcf;--paper-slider-active-color:#7dffcf;backdrop-filter:blur(14px);
   /* Dash Pilot's own tokens: our apps' cards use them for the few colours the HA theme has no name for */
-  --dp-accent:#7dffcf;--dp-off:rgba(255,255,255,.16);--dp-field:rgba(255,255,255,.08);--dp-radius-s:12px}
+  --dp-accent:#7dffcf;--dp-off:rgba(255,255,255,.16);--dp-field:rgba(255,255,255,.08);--dp-radius-s:12px;
+  --dp-fg:#f4f1ff;--dp-muted:rgba(244,241,255,.7);--dp-faint:rgba(244,241,255,.5);--dp-line:rgba(255,255,255,.1);--dp-radius:26px;--dp-shadow:none;
+  --dp-base:linear-gradient(165deg,rgba(22,18,40,.94),rgba(10,8,20,.94));--dp-corner:radial-gradient(120% 70% at 100% 108%,rgba(107,77,255,.25),transparent 62%)}
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
 .saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
