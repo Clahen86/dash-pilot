@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.17.3";
+const VERSION = "0.17.4";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -209,7 +209,7 @@ function tokenStyle(design) {
     `--ha-card-border-radius:${t.radius}`, "--ha-card-box-shadow:none", `--primary-color:${t.accent}`, `--accent-color:${t.accent2}`, `--text-primary-color:${t.onAccent}`,
     `--state-icon-color:${t.accent2}`, `--mdc-theme-primary:${t.accent}`, `--switch-checked-color:${t.accent}`,
     `--dp-accent:${t.accent}`, `--dp-off:${t.off}`, `--dp-field:${t.field}`, "--dp-radius-s:12px", `--dp-fg:${t.fg}`, `--dp-muted:${t.muted}`, `--dp-faint:${t.faint}`,
-    `--dp-line:${t.line}`, `--dp-radius:${t.radius}`, "--dp-shadow:none", `--dp-base:${t.base}`, `--dp-corner:${t.corner}`, `--dp-accent-fill:${t.fill}`, `--dp-accent-glow:${t.glow}`].join(";");
+    `--dp-line:${t.line}`, `--dp-radius:${t.radius}`, "--dp-shadow:none", `--dp-base:${t.base}`, `--dp-corner:${t.corner}`, `--dp-accent-fill:${t.fill}`, `--dp-accent-glow:${t.glow}`, "--dp-off-glow:0"].join(";");
 }
 
 // ---------- the owner's own layout (edit mode): order, hidden rooms, own name / colour / icon, chosen people ----------
