@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.15.1";
+const VERSION = "0.15.2";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -640,9 +640,13 @@ class DashPilotCard extends HTMLElement {
     this._h.callWS({ type: "frontend/set_user_data", key: "dash_pilot", value: DashPilotCard._prefs }).catch(() => {});
     DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
   }
-  _mealPlan() {
-    const plans = this._home.meals || []; if (!plans.length) return null;
+  _mealPlans() {  // the plans this home uses: the hidden ones (someone else's) left out
     this._loadPrefs();
+    const hidden = DashPilotCard._prefs?.meal_hidden || [];
+    return (this._home.meals || []).filter((p) => !hidden.includes(p));
+  }
+  _mealPlan() {
+    const plans = this._mealPlans(); if (!plans.length) return null;
     const chosen = DashPilotCard._prefs?.meal_plan;
     if (chosen && plans.includes(chosen)) return chosen;
     return [...plans].sort((a, b) => String(this._st(b)?.last_changed).localeCompare(String(this._st(a)?.last_changed)))[0];
@@ -687,9 +691,14 @@ class DashPilotCard extends HTMLElement {
       <div class="vbtn one"><button class="go" data-act="go" data-path="mad"><ha-icon icon="mdi:chef-hat"></ha-icon>${t.recipe}</button></div></div>`;
   }
   _foodHtml() {
-    const t = this.t, plans = this._home.meals || [], cur = this._mealPlan();
+    const t = this.t, all = this._home.meals || [], plans = this._mealPlans(), cur = this._mealPlan(), dk = da(this._h);
+    const hidden = DashPilotCard._prefs?.meal_hidden || [], edit = this._mealEdit;
+    const chips = edit
+      ? all.map((p) => `<button class="${hidden.includes(p) ? "off" : "on"}" data-act="mealhide" data-id="${esc(p)}"><ha-icon icon="${hidden.includes(p) ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon>${esc(this._mealLabel(p))}</button>`).join("")
+      : plans.map((p) => `<button class="${p === cur ? "on" : ""}" data-act="meal" data-id="${esc(p)}">${esc(this._mealLabel(p))}</button>`).join("");
     return `<div class="wrap">${this._header(t.food)}
-      ${plans.length > 1 ? `<div class="chips plans">${plans.map((p) => `<button class="${p === cur ? "on" : ""}" data-act="meal" data-id="${esc(p)}">${esc(this._mealLabel(p))}</button>`).join("")}</div>` : ""}
+      ${all.length > 1 ? `<div class="chips plans">${chips}<button class="edit" data-act="mealedit">${edit ? (dk ? "Færdig" : "Done") : (dk ? "Rediger" : "Edit")}</button></div>
+        ${edit ? `<div class="mdesc plans">${dk ? "Tryk på en plan for at skjule eller vise den. Skjulte planer bruges aldrig." : "Tap a plan to hide or show it. Hidden plans are never used."}</div>` : ""}` : ""}
       ${cur && customElements.get("madplan-card") ? `<div class="emb" data-keep data-card="madplan-card" data-entity="${esc(cur)}" data-key="mp:${esc(cur)}" style="${tokenStyle(this._c.design)}"></div>` : this._mealCard()}</div>`;
   }
   _tiles() {
@@ -867,6 +876,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
       else if (a === "meal") this._savePrefs({ meal_plan: id });
+      else if (a === "mealedit") { this._mealEdit = !this._mealEdit; this._sig = null; this._render(); }
+      else if (a === "mealhide") { const hid = new Set(DashPilotCard._prefs?.meal_hidden || []); hid.has(id) ? hid.delete(id) : hid.add(id); this._savePrefs({ meal_hidden: [...hid] }); }
       else if (a === "vac") this._call("vacuum", el.dataset.s, { entity_id: id });
       else if (a === "vfan") this._call("vacuum", "set_fan_speed", { entity_id: id, fan_speed: el.dataset.opt });
       else if (a === "vsel") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
@@ -983,7 +994,8 @@ ha-icon{--mdc-icon-size:21px}
 .meal .mi{font-size:22px}.meal small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}.meal b{font-weight:600;font-size:14.5px}
 .meal em{margin-left:auto;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap}
 .mname{font-size:22px;font-weight:300;margin-top:10px;line-height:1.25}.mdesc{font-size:13px;opacity:.78;margin-top:6px;line-height:1.45}
-.plans{position:relative;margin:0 0 12px}.plans button{background:rgba(255,255,255,.1);border:1px solid var(--line);color:var(--fg)}
+.plans{position:relative;margin:0 0 12px}.plans button{display:inline-flex;align-items:center;gap:6px;--mdc-icon-size:16px}
+.plans button.off{opacity:.45;text-decoration:line-through}.plans button.edit{margin-left:auto;background:none;border:0;color:#7dffcf}.plans button{background:rgba(255,255,255,.1);border:1px solid var(--line);color:var(--fg)}
 .vc{position:relative;overflow:hidden;isolation:isolate}
 .vc::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(90% 80% at 100% 0%,rgba(48,209,88,.16),transparent 60%),radial-gradient(70% 70% at 0% 100%,rgba(100,210,255,.1),transparent 60%)}
 .vh{display:flex;align-items:center;gap:13px}
