@@ -6,7 +6,8 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.17.6";
+const VERSION = "0.17.7";
+const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -827,6 +828,10 @@ class DashPilotCard extends HTMLElement {
     if (!el) { el = this._emb[key] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
     if (el.parentElement !== slot) slot.appendChild(el);
     el.hass = this._h;
+    // Glow Pilot's "shadow mode / Glow Pilot controls" note doesn't belong on a dashboard; an adopted sheet
+    // survives the card's own re-renders and works with older Glow Pilot versions too
+    const root = el.shadowRoot;
+    if (tag.startsWith("glow-pilot") && root && !root.adoptedStyleSheets.includes(GP_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, GP_SHEET];
   }
 
   // --- room ---
