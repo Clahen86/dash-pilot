@@ -10,17 +10,17 @@ A dashboard that builds itself. Dash Pilot reads your Home Assistant areas and f
 
 Not just other colours. Every design draws the home in its own way.
 
-**Aurora** (above) – dark glass with northern lights. Rooms glow in the colour of their lights.
+**Aurora** (above) – dark glass under a real aurora: soft wavy curtains that slowly change shape, with stars behind them at night. Rooms glow in the colour of their lights.
 
-**Deep Sea** – rooms float as bubbles. The more that's going on in a room, the bigger the bubble.
+**Deep Sea** – rooms float as bubbles. The more that's going on in a room, the bigger the bubble. Light turquoise water with sunbeams by day, the deep dark sea at night.
 
 ![Deep Sea](images/home-deep-sea.png)
 
 **Horizon** – the sun's arc over the horizon with sunrise and sunset. The sky follows the real sun: light by day, a sunset in the evening, deep blue at night. Rooms lie as layers under it.
 
-![Horizon](images/home-sunset.png)
+![Horizon](images/home-horizon.png)
 
-**E-paper** – black and white, bold and calm. Made for wall screens and e-ink displays.
+**E-paper** – black and white, bold and calm. Made for wall screens and e-ink displays, and white on black at night.
 
 ![E-paper](images/home-e-paper.png)
 
@@ -29,6 +29,10 @@ Not just other colours. Every design draws the home in its own way.
 One column on a phone. On a tablet, a computer or a wall screen the house is on the left and the rooms on the right, and the other pages lay their cards out in two columns. On a TV everything is bigger, and the arrow keys on the remote move between the rooms. It goes by the card's own width, so it fits a narrow column on another dashboard too.
 
 ![On a tablet or a computer](images/tablet-aurora.png)
+
+On a tablet on the wall, after two quiet minutes the home page turns into a calm screen: a big clock, the date and the sentence about the house, dimmed at night. A touch wakes it.
+
+![Wall screen](images/wall-screen.png)
 
 ## What it does
 

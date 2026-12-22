@@ -65,9 +65,9 @@ const AURORA = (() => {
     keyTimes="0;.33;.66;1" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1" values="${a};${b};${c};${a}"/></path>`;
   const layers = (id, n, step, cols) => Array.from({ length: n }, (_, i) => {
     const f = i / (n - 1), col = cols[Math.min(cols.length - 1, Math.floor(f * cols.length))];
-    return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 9 : 5}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
+    return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 16 : 6}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
   }).join("");
-  const rays = Array.from({ length: 70 }, (_, i) => { const x = i * 6 + ((i * 37) % 5), w = 1 + ((i * 13) % 4); return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}"/>`; }).join("");
+  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}"/>`; }).join("");
   return `<svg class="aur" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
     ${wave("aw1", "M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", "M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", "M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 26)}
     ${wave("aw2", "M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", "M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", "M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 34)}
@@ -474,7 +474,7 @@ class DashPilotCard extends HTMLElement {
         out.push(chip(k === "film" ? "mdi:movie-open" : "mdi:candle", `${this._moodName(k)} · ${esc(liv.name)}`, "mood", `data-id="${esc(liv.mood)}" data-opt="${k}"`));
     }
     if (P === "night" || P === "evening") {
-      if (open.length) out.push(chip("mdi:window-open-variant", dk ? `${open.length} ${open.length === 1 ? "vindue eller dør åben" : "vinduer eller døre åbne"}` : `${open.length} open`));
+      if (open.length) out.push(chip("mdi:window-open-variant", dk ? `${open.length} ${open.length === 1 ? "vindue eller dør åben" : "vinduer eller døre åbne"}` : `${open.length} ${open.length === 1 ? "window or door open" : "windows or doors open"}`));
       if (unlocked.length) out.push(chip("mdi:lock-open-variant", `${dk ? "Lås" : "Lock"} ${esc(unlocked[0].attributes.friendly_name || "")}`, "lock", `data-id="${esc(unlocked.map((x) => x.entity_id).join(","))}"`));
     }
     if (P === "night" && lit.length) out.push(chip("mdi:lightbulb-off", dk ? `Sluk ${lit.length} lys` : `Turn off ${lit.length} lights`, "alloff"));
@@ -1618,6 +1618,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
   background-size:97px 83px,53px 61px;background-position:11px 7px,31px 23px}
 .d-nordlys.sun-night .wrap::before,.d-nordlys.sun-low .wrap::before{opacity:.5}
 .d-nordlys .aur .cur2{opacity:.7}
+@container (min-width:900px){.d-nordlys .aur{filter:blur(7px) saturate(1.15)}}  /* stretched wide: softer, so the rays never look like a grid */
 .d-nordlys.sun-day .aur{opacity:.3}.d-nordlys.sun-night .aur{opacity:.95}
 .d-nordlys.sun-night .sky,.d-nordlys.sun-low .sky{opacity:.55}
 .d-nordlys .say,.d-nordlys .time,.d-nordlys .date{text-shadow:0 1px 14px rgba(5,4,11,.55)}
