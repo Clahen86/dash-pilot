@@ -7,7 +7,7 @@ Like it? A coffee helps me keep making it – thank you! ☕
 Newest first. Each version lists what changed since the one before.
 
 ## 0.24.0 – 2026-12-22
-- Aurora looks like a real aurora: glowing curtains with rays hanging down, green below and violet above, waving slowly, with stars behind them at night - faint by day
+- Aurora looks like a real aurora: soft wavy curtains whose light follows the wave, bright green at the lower edge fading to violet, uneven rays rising from it and slowly changing shape, with stars behind at night - faint by day
 - Horizon: the clock stands on the horizon at every screen width, the weather sits under it beside the date, and the microphone is in the top left corner
 
 ## 0.23.0 – 2026-12-22
