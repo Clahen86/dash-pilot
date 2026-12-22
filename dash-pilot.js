@@ -1660,24 +1660,20 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
 /* holidays: on top of everything but never in the way - nothing can be pressed on them */
 .fest{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
-.fest-xmas::before{content:"";position:absolute;inset:0;opacity:.75;animation:fsnow 22s linear infinite;
-  background-image:radial-gradient(circle,rgba(255,255,255,.95) 0 1.6px,transparent 2.3px),radial-gradient(circle,rgba(255,255,255,.65) 0 1.1px,transparent 1.7px),radial-gradient(circle,rgba(255,255,255,.45) 0 .8px,transparent 1.3px);
-  background-size:130px 150px,83px 97px,57px 61px;background-position:10px 0,40px 30px,20px 50px}
-@keyframes fsnow{to{background-position:60px 600px,10px 388px,50px 244px}}
-.d-nordlys .fest-xmas::before{background-image:radial-gradient(circle,rgba(255,255,255,.95) 0 1.6px,transparent 2.3px),radial-gradient(circle,rgba(125,255,207,.8) 0 1.2px,transparent 1.8px),radial-gradient(circle,rgba(181,155,255,.75) 0 1px,transparent 1.6px)}
+/* Christmas: golden glints that light up and fade on the sky like stars - they don't fall, so they never fight the real
+   weather (real snow comes from the weather) */
+.fest-xmas::before,.fest-xmas::after{content:"";position:absolute;left:0;right:0;top:0;height:520px;
+  -webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent);
+  background-image:radial-gradient(circle,#fff6d8 0 1.3px,rgba(255,214,120,.55) 2.4px,transparent 4.5px),radial-gradient(circle,#ffe3a0 0 1px,rgba(255,200,90,.45) 2px,transparent 3.6px);
+  background-size:113px 97px,71px 89px;background-position:17px 9px,52px 41px;animation:glint 3.4s ease-in-out infinite alternate}
+.fest-xmas::after{background-size:89px 131px,149px 73px;background-position:61px 33px,7px 62px;animation-delay:-1.7s;animation-duration:4.1s}
+@keyframes glint{0%{opacity:.08}60%{opacity:.85}100%{opacity:.3}}
+.d-nordlys .fest-xmas::after{background-image:radial-gradient(circle,#eafff6 0 1.2px,rgba(125,255,207,.55) 2.3px,transparent 4.3px),radial-gradient(circle,#f1eaff 0 1px,rgba(181,155,255,.5) 2px,transparent 3.6px)}
 .d-dybhav .fest-xmas::before{animation-name:fbub;animation-duration:26s;opacity:.6;
   background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px);
   background-size:160px 190px,110px 140px,70px 80px}
 @keyframes fbub{to{background-position:30px -760px,70px -560px,40px -320px}}
-.fest-xmas::after{content:"";position:absolute;left:0;right:0;top:0;height:34px;animation:twinkle 1.8s ease-in-out infinite alternate;
-  background:radial-gradient(circle at 50% 75%,#ff4d4d 0 4px,rgba(255,77,77,.35) 6px,transparent 9px) 0 0/54px 34px,
-    radial-gradient(circle at 50% 75%,#ffd34d 0 4px,rgba(255,211,77,.35) 6px,transparent 9px) 18px 0/54px 34px,
-    radial-gradient(circle at 50% 75%,#4dff9a 0 4px,rgba(77,255,154,.35) 6px,transparent 9px) 36px 0/54px 34px,
-    linear-gradient(180deg,transparent 18px,rgba(255,255,255,.25) 18px 19px,transparent 19px)}
-@keyframes twinkle{from{opacity:.55;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
-.d-sol .fest-xmas::after{background:radial-gradient(circle at 50% 75%,#ffcf7a 0 4px,rgba(255,207,122,.4) 6px,transparent 9px) 0 0/40px 34px,
-    radial-gradient(circle at 50% 75%,#fff0c0 0 3.5px,rgba(255,240,192,.4) 6px,transparent 9px) 20px 0/40px 34px,
-    linear-gradient(180deg,transparent 18px,rgba(255,240,220,.35) 18px 19px,transparent 19px)}
+.d-dybhav .fest-xmas::before{top:0;height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}.d-dybhav .fest-xmas::after{display:none}
 .fest-easter::before{content:"";position:absolute;inset:0;opacity:.7;animation:fsnow 30s linear infinite;
   background-image:radial-gradient(ellipse 4px 2.4px,rgba(255,170,200,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(255,230,120,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(170,240,170,.8) 60%,transparent 70%);
   background-size:150px 170px,110px 120px,90px 100px}
