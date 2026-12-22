@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.17.7";
+const VERSION = "0.18.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -44,6 +44,20 @@ const T = {
     min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
+// ---------- Opdag: the family of apps, gently ----------
+const APPS = [
+  { d: "energy_pilot", repo: "Energy-pilot", n: "Energy Pilot", i: "mdi:lightning-bolt", c: "#ffd36b", da: "Lader batteri og bil, når strømmen er billigst, og bruger solen klogt.", en: "Charges battery and car when power is cheapest and uses the sun wisely." },
+  { d: "heat_pilot", repo: "Heat-pilot", n: "Varmepilot", i: "mdi:radiator", c: "#ff7a59", da: "Varmer hvert rum klogt efter vejret og hvem der er hjemme.", en: "Heats each room wisely by the weather and who is home." },
+  { d: "glow_pilot", repo: "glow-pilot", n: "Glow Pilot", i: "mdi:lightbulb-auto", c: "#b59bff", da: "Stemninger og lys, der passer til rummet og tiden på dagen.", en: "Moods and light that fit the room and the time of day." },
+  { d: "appliance_watch", repo: "appliance-watch", n: "Appliance Watch", i: "mdi:washing-machine", c: "#64d2ff", da: "Ved hvornår vask, tørretumbler og opvask er færdig.", en: "Knows when the washer, dryer and dishwasher are done." },
+  { d: "madplan", repo: "ha-madplan", n: "Madplan", i: "mdi:silverware-fork-knife", c: "#4cd28a", da: "Ugens aftensmad, opskrifter og indkøbsliste til familien.", en: "The week's dinners, recipes and shopping list for the family." },
+  { d: "hus_chat", repo: "ha-hus-chat", n: "Hus-chat", i: "mdi:chat-processing-outline", c: "#5ac8fa", da: "Familiens chat med huset: godmorgen, aftensmad og beskeder.", en: "The family's chat with the house: good morning, dinner and messages." },
+  { d: "pligt_pilot", repo: "Pligt-pilot", n: "Pligt-pilot", i: "mdi:broom", c: "#ff9f0a", da: "Pligter og point, så hjemmet deles retfærdigt.", en: "Chores and points, so the home is shared fairly." },
+  { d: "database_doctor", repo: "ha-database-doctor", n: "Database Doctor", i: "mdi:database-check-outline", c: "#7dffcf", da: "Holder databasen og disken sund og ryddelig.", en: "Keeps the database and disk healthy and tidy." },
+  { d: "update_guard", repo: "ha-update-guard", n: "Update Guard", i: "mdi:shield-check-outline", c: "#9ccc3d", da: "Tjekker opdateringer for kendte fejl, før du installerer.", en: "Checks updates for known problems before you install." },
+  { d: "replace_device", repo: "ha-replace-device", n: "Replace Device", i: "mdi:swap-horizontal", c: "#ff6f91", da: "Skift en enhed uden at miste automationer og navne.", en: "Swap a device without losing automations and names." },
+];
+const KOFI = "https://ko-fi.com/clahen86";
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
   away: ["Ude", "Away"], summer: ["Sommer", "Summer"], fireplace: ["Brændeovn", "Fireplace"], night: ["Nat", "Night"], boost: ["Boost", "Boost"], eco: ["Eco", "Eco"],
   sleep: ["Sove", "Sleep"], standby: ["Standby", "Standby"] };
@@ -455,7 +469,28 @@ class DashPilotCard extends HTMLElement {
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
+      ${this._discoverLink()}
     </div>`;
+  }
+  // ---- Opdag ----
+  _discoverLink() {
+    const h = this._h, dk = da(h), have = new Set(h.config?.components || []), n = APPS.filter((a) => !have.has(a.d)).length;
+    return `<button class="dlink" data-act="go" data-path="opdag"><ha-icon icon="mdi:compass-outline"></ha-icon><span>${n ? (dk ? `Opdag ${n} apps mere` : `Discover ${n} more apps`) : (dk ? "Opdag og støt" : "Discover and support")}</span><span class="cup">☕</span></button>`;
+  }
+  _discoverHtml() {
+    const h = this._h, dk = da(h), have = new Set(h.config?.components || []);
+    const mine = APPS.filter((a) => have.has(a.d)), more = APPS.filter((a) => !have.has(a.d));
+    const gh = (a) => `https://github.com/Clahen86/${a.repo}`;
+    const hacs = (a) => `https://my.home-assistant.io/redirect/hacs_repository/?owner=Clahen86&repository=${a.repo}&category=integration`;
+    const big = (a) => `<div class="app" style="--ac:${a.c}"><a class="ahd" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><span><b>${esc(a.n)}</b><small>${esc(dk ? a.da : a.en)}</small></span></a>
+      <div class="abt"><a class="get" href="${hacs(a)}" target="_blank" rel="noopener"><ha-icon icon="mdi:download"></ha-icon>${dk ? "Hent" : "Get"}</a><a href="${gh(a)}" target="_blank" rel="noopener">${dk ? "Læs mere" : "Read more"}</a></div></div>`;
+    const small = (a) => `<a class="mine" style="--ac:${a.c}" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><b>${esc(a.n)}</b><ha-icon class="ok" icon="mdi:check-circle"></ha-icon></a>`;
+    return `<div class="wrap disc">${this._header(dk ? "Opdag" : "Discover")}
+      <div class="say">${more.length ? (dk ? `Dash Pilot bliver bedre med <b>flere apps</b>. De er gratis og passer ind i dit design.` : `Dash Pilot gets better with <b>more apps</b>. They are free and fit your design.`) : (dk ? "Du har <b>alle apps</b>. Tak!" : "You have <b>every app</b>. Thank you!")}</div>
+      ${more.length ? `<div class="sec"><span>${dk ? "Prøv også" : "Try also"}</span></div><div class="apps">${more.map(big).join("")}</div>` : ""}
+      ${mine.length ? `<div class="sec"><span>${dk ? "Dine apps" : "Your apps"}</span></div><div class="mines">${mine.map(small).join("")}</div>` : ""}
+      <a class="kofi" href="${KOFI}" target="_blank" rel="noopener"><span class="cup">☕</span><span><b>${dk ? "Giv en kop kaffe" : "Buy me a coffee"}</b><small>${dk ? "Alle apps er gratis og laves i fritiden. Kan du lide dem, gør en kop kaffe en stor forskel." : "Every app is free and made in spare time. If you like them, a coffee makes a big difference."}</small></span><ha-icon icon="mdi:heart"></ha-icon></a>
+      <div class="ver">Dash Pilot ${VERSION}</div></div>`;
   }
   // ---- edit mode ----
   _dashPath() { const p = location.pathname.split("/").filter(Boolean)[0]; return p && p !== "lovelace" ? p : (this._c.layout_dashboard || null); }
@@ -958,7 +993,7 @@ class DashPilotCard extends HTMLElement {
     if (!this._h || !this._home) return;
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
@@ -1248,6 +1283,26 @@ button.row{width:100%;text-align:left}
 .blinds{display:flex;gap:8px;margin-top:12px}.blinds button{flex:1;text-align:center;padding:11px 0;border-radius:14px;background:rgba(255,255,255,.07);font-size:12.5px}
 .blinds button.on{background:var(--fg);color:var(--bg)}
 button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
+/* Opdag */
+.disc .apps{display:grid;gap:12px}
+.app{border-radius:var(--dp-r,26px);background:linear-gradient(160deg,color-mix(in srgb,var(--ac) 20%,transparent),var(--card) 60%);border:1px solid var(--line);padding:16px;position:relative;overflow:hidden}
+.app::after{content:"";position:absolute;width:160px;height:160px;border-radius:50%;right:-60px;top:-70px;background:var(--ac);opacity:.18;filter:blur(40px);pointer-events:none}
+.app a{color:inherit;text-decoration:none}.ahd{display:flex;gap:14px;align-items:center}
+.aic{width:48px;height:48px;border-radius:16px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--ac) 22%,transparent);color:var(--ac);--mdc-icon-size:26px}
+.ahd b{display:block;font-size:17px}.ahd small{display:block;font-size:12.5px;opacity:.75;line-height:1.4;margin-top:3px}
+.abt{display:flex;gap:8px;margin-top:14px}.abt a{flex:1;display:flex;gap:6px;justify-content:center;align-items:center;padding:11px 0;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:600;--mdc-icon-size:18px}
+.abt a.get{background:var(--ac);color:#111;border-color:transparent}
+.mines{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mine{display:flex;align-items:center;gap:10px;padding:10px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:inherit;text-decoration:none;font-size:13px}
+.mine .aic{width:34px;height:34px;border-radius:11px;--mdc-icon-size:19px}.mine b{flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mine .ok{--mdc-icon-size:16px;color:#4cd28a}
+.kofi{display:flex;align-items:center;gap:14px;margin-top:26px;padding:18px;border-radius:var(--dp-r,26px);text-decoration:none;color:#2a1608;
+  background:linear-gradient(135deg,#ffe2b8,#ffb37a);box-shadow:0 10px 30px rgba(255,150,80,.25)}
+.kofi .cup{font-size:34px;line-height:1}.kofi b{display:block;font-size:16px}.kofi small{display:block;font-size:12.5px;line-height:1.4;opacity:.8;margin-top:3px}.kofi ha-icon{margin-left:auto;flex:none;color:#e0455f}
+.ver{text-align:center;font-size:11px;opacity:.4;margin:18px 0 6px;letter-spacing:.1em}
+.dlink{display:flex;align-items:center;gap:10px;width:100%;margin-top:22px;padding:12px 16px;border-radius:999px;background:transparent;border:1px dashed var(--line);color:inherit;font-size:13px;opacity:.7;--mdc-icon-size:18px}
+.dlink .cup{margin-left:auto}
+.d-dybhav .app,.d-dybhav .kofi{border-radius:34px}.d-sol .app,.d-sol .kofi,.d-sol .mine{border-radius:6px}
+.d-paper .app,.d-paper .mine,.d-paper .kofi{background:#fff;border:3px solid #000;box-shadow:none;color:#000}.d-paper .app::after{display:none}.d-paper .abt a.get{background:#000;color:#fff}.d-paper .dlink{border:2px dashed #000}
 /* ================= Dybhav: bubbles in the deep ================= */
 .d-dybhav{--bg:#010812;--fg:#e8f7ff;--card:rgba(40,120,180,.09);--line:rgba(90,200,255,.16);--hl:linear-gradient(90deg,#4ff2ff,#7d8bff);
   background:radial-gradient(130% 60% at 50% 0%,#0a3a63 0%,#03192e 45%,#010a14 85%)}
@@ -1463,6 +1518,7 @@ class DashPilotStrategy {
         ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
         ...(machines.length || vacuums.length ? [{ title: da ? "Maskiner" : "Machines", path: "maskiner", type: "panel", icon: "mdi:washing-machine", cards: [card({ mode: "machines" })] }] : []),
         ...(meals.length ? [{ title: da ? "Mad" : "Food", path: "mad", type: "panel", icon: "mdi:silverware-fork-knife", cards: [card({ mode: "food" })] }] : []),
+        { title: da ? "Opdag" : "Discover", path: "opdag", type: "panel", icon: "mdi:compass-outline", cards: [card({ mode: "discover" })] },
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
