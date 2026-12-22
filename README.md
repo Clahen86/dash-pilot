@@ -24,6 +24,12 @@ Not just other colours. Every design draws the home in its own way.
 
 ![E-paper](images/home-e-paper.png)
 
+## Phone, tablet, computer and TV
+
+One column on a phone. On a tablet, a computer or a wall screen the house is on the left and the rooms on the right, and the other pages lay their cards out in two columns. On a TV everything is bigger, and the arrow keys on the remote move between the rooms. It goes by the card's own width, so it fits a narrow column on another dashboard too.
+
+![On a tablet or a computer](images/tablet-aurora.png)
+
 ## What it does
 
 - **Builds itself** from your areas, floors and devices: lights, temperature, humidity, CO₂, presence, climate, media players, blinds and curtains, robot vacuums and machines are found in every room.

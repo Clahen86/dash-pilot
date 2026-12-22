@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.21.0 – 2026-12-22
+- Phone, tablet, computer and TV: on a wide screen the home page puts the house on the left and the rooms on the right, the other pages show their cards in two columns, and on a TV everything is bigger with a clear focus for the remote's arrow keys
+- Hover on rooms and cards with a mouse
+
 ## 0.20.0 – 2026-12-22
 - Your own cards: in edit mode, pick any card from your other dashboards and put it on any page or room. It gets the design's colours, the full width and the height it needs, so nothing is cut off
 - Energy without Energy Pilot: the energy card you already use on another dashboard (Power Flow Card Plus, Sunsynk, Tesla style and others) shows up on the Energy page by itself

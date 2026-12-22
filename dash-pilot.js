@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.20.0";
+const VERSION = "0.21.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -502,14 +502,15 @@ class DashPilotCard extends HTMLElement {
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
     const canEdit = h.user?.is_admin && this._dashPath();
-    return `<div class="wrap home">${this._header()}
+    // two columns on a wide screen: the house on the left, the rooms on the right (one column on a phone)
+    return `<div class="wrap home"><div class="hl">${this._header()}
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._mealLine()}</div>
-      <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
+      <div class="slot">${this._people().length ? this._peopleRow() : ""}</div></div><div class="hr">
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
       ${this._discoverLink()}
-    </div>`;
+    </div></div>`;
   }
   // ---- Opdag ----
   _discoverLink() {
@@ -1220,6 +1221,26 @@ ha-icon{--mdc-icon-size:21px}
 .room .sky .a3{background:var(--c);opacity:.7}
 @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(40px,30px) scale(1.15)}}
 @media (prefers-reduced-motion:reduce){.sky i{animation:none}}
+/* ---- every screen: phone, tablet, computer and TV - by the card's own width, so it fits a narrow column too ---- */
+.dp{container-type:inline-size}
+@media (hover:hover){.r,.card,.fl,.meal,.app,.mine{transition:transform .2s,box-shadow .2s}.r:hover,.app:hover{transform:translateY(-2px)}}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--dp-accent,#7dffcf);outline-offset:3px}
+@container (min-width:900px){
+  .wrap{max-width:1500px;padding:34px 40px 60px}
+  .wrap.home{display:grid;grid-template-columns:minmax(340px,.85fr) 1.5fr;column-gap:48px;align-items:start}
+  .wrap.home>.hl{position:sticky;top:20px}.wrap.home .say{font-size:25px}
+  .rooms{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+  .r .n{font-size:16px}.r .t{font-size:26px}
+  .wrap:not(.home):not(.disc){columns:2;column-gap:18px}
+  .wrap:not(.home):not(.disc)>*{break-inside:avoid}
+  .wrap:not(.home):not(.disc)>:is(.sky,.top,.hero,.say,.floors,.chips,.sec,.tiles,.slot:empty,.sunarc,.ebar){column-span:all}
+  .wrap:not(.home):not(.disc)>:is(.card,.emb,.ep,.list,.dock,.slot){display:block;width:100%;margin:0 0 14px}
+  .disc .apps{grid-template-columns:repeat(2,1fr)}.disc .mines{grid-template-columns:repeat(4,1fr)}
+  .dp.d-dybhav .r.sz-l{width:230px}.dp.d-dybhav .r.sz-m{width:175px}.dp.d-dybhav .r.sz-s{width:140px}
+  .dp.d-sol .rooms{margin:0}.dp.d-sol .sunarc{max-width:390px}
+}
+/* a TV: the same layout, bigger, to read from the sofa */
+@container (min-width:1700px){.wrap{zoom:1.3}.time{font-size:110px}}
 .top,.say,.rooms,.sec,.list,.dock,.floors,.nav,.hero,.card,.empty{position:relative}
 .top{display:flex;justify-content:space-between;gap:12px;margin-bottom:16px}
 .time{font-size:84px;font-weight:200;letter-spacing:-.05em;line-height:.9;white-space:nowrap}.time .ap{font-size:22px;letter-spacing:.04em;margin-left:8px;opacity:.75;font-weight:400}
