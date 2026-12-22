@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +39,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const MOOD = {
@@ -68,6 +68,7 @@ const kindOf = (name) => {
 
 // Only what changed is touched, so icons, animations and a slider being dragged stay as they are.
 function morph(from, to) {
+  if (from.nodeType === 1 && from.hasAttribute("data-keep") && to.nodeType === 1 && to.hasAttribute("data-keep")) return;
   if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to.cloneNode(true)); return; }
   if (from.nodeType === 3 || from.nodeType === 8) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
   if (from.nodeType === 1) {
@@ -127,11 +128,13 @@ function buildHome(h) {
       || moods.find((m) => m.startsWith(`select.glow_pilot_${s}_`)) || null;
   }
   const list = Object.values(rooms).filter((r) => r.lights.length || r.temp.length || r.climate.length || r.media.length || r.covers.length || r.occ.length);
+  // ground floor first, the basement last (levels when set, else the name), then where most is going on
+  const rank = (f) => { const n = fold(f.name); if (/(stue|ground|erdgeschoss|begane|bottenv|main)/.test(n)) return 0; if (/(kaelder|kjeller|basement|keller|kelder|source)/.test(n)) return 2; return 1; };
   // the floor where most is going on first (lights on, then rooms), so the home opens where people are
   const busy = (f) => list.filter((r) => r.floor === f.floor_id).reduce((n, r) => n + 100 * r.lights.filter((l) => h.states[l]?.state === "on").length + 1, 0);
   const floors = Object.values(h.floors || {}).filter((f) => list.some((r) => r.floor === f.floor_id))
     .map((f) => ({ ...f, name: f.name.charAt(0).toUpperCase() + f.name.slice(1) }))
-    .sort((a, b) => (a.level != null && b.level != null ? b.level - a.level : 0) || busy(b) - busy(a));
+    .sort((a, b) => (a.level != null && b.level != null ? a.level - b.level : 0) || rank(a) - rank(b) || busy(b) - busy(a));
   return { rooms: list, floors };
 }
 
@@ -153,6 +156,7 @@ class DashPilotCard extends HTMLElement {
     }
     const s = this._signature();
     if (s !== this._sig) { this._sig = s; this._render(); }
+    else if (this._epEl) this._epEl.hass = h;
   }
   get t() { return T[lang(this._h)] || T.en; }
   _st(id) { return id ? this._h.states[id] : undefined; }
@@ -211,7 +215,8 @@ class DashPilotCard extends HTMLElement {
   }
   _people() {
     return Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person."))
-      .map((s) => ({ name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture }));
+      .map((s) => ({ name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
+        where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }));
   }
   _weather() {
     const w = Object.values(this._h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
@@ -276,11 +281,35 @@ class DashPilotCard extends HTMLElement {
       <div class="top"><div><div class="time">${esc(time)}</div><div class="date">${esc(date)}</div></div>
         ${w ? `<div class="wx"><b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState ? h.formatEntityState(Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable")) : w.cond)}</div>` : ""}</div>
       <div class="say">${this._sentence()}</div>
-      ${floors.length > 1 ? `<div class="floors">${floors.map((f) => `<button class="fl ${f.floor_id === tab ? "on" : ""}" data-act="floor" data-id="${esc(f.floor_id)}">${esc(f.name)}</button>`).join("")}</div>` : ""}
+      ${this._topBar()}
+      ${floors.length > 1 ? `<div class="floors">${floors.map((f) => `<button class="fl ${f.floor_id === tab ? "on" : ""}" data-act="floor" data-id="${esc(f.floor_id)}">${esc(f.name)}${(() => { const n = this._home.rooms.filter((r) => r.floor === f.floor_id && r.lights.some((l) => this._st(l)?.state === "on")).length; return n ? `<span class="cnt">${n}</span>` : ""; })()}</button>`).join("")}</div>` : ""}
       ${rooms.length ? `<div class="rooms">${rooms.map(tile).join("")}</div>` : `<div class="empty">${esc(t.nothing)}</div>`}
       ${now2.length ? `<div class="sec"><span>${t.now}</span><em>${t.withApps}</em></div><div class="list">${now2.join("")}</div>` : ""}
-      ${dock.length ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}
+      ${this._epCard() ? `<div class="sec"><span>${t.energy}</span><em>Energy Pilot</em></div><div class="ep" data-keep></div>` : ""}
+      ${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}
     </div>`;
+  }
+
+  _topBar() {
+    const t = this.t, h = this._h, ppl = this._people();
+    const ep = this._ep(), soc = ep?.roles?.battery_soc ? num(this._st(ep.roles.battery_soc)?.state) : null;
+    const price = this._st("sensor.energipilot_pris_nu");
+    const pv = price && num(price.state) != null ? num(price.state) : null;
+    let html = "";
+    if (ppl.length) html += `<div class="ppl">${ppl.map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
+    const tiles = [];
+    if (soc != null) tiles.push(`<div class="tile"><span class="soc" style="--p:${soc}"><span>${Math.round(soc)}</span></span><div><b>${pv != null ? fmt(h, pv, 2) : Math.round(soc) + " %"}${pv != null ? "<em> kr</em>" : ""}</b><small>${pv != null ? t.priceNow : t.battery}</small></div></div>`);
+    else if (pv != null) tiles.push(`<div class="tile"><div><b>${fmt(h, pv, 2)}<em> kr</em></b><small>${t.priceNow}</small></div></div>`);
+    if (tiles.length) html += `<div class="tiles">${tiles.join("")}</div>`;
+    return html;
+  }
+  _epCard() { return !!(customElements.get("energipilot-card") && this._st("sensor.energipilot")); }
+  _mountEp() {
+    const slot = this.shadowRoot.querySelector(".ep[data-keep]");
+    if (!slot) return;
+    if (!this._epEl) { this._epEl = document.createElement("energipilot-card"); try { this._epEl.setConfig({ type: "custom:energipilot-card", view: "flow", design: this._c.ep_design || "future" }); } catch (e) { /* older card */ } }
+    if (this._epEl.parentElement !== slot) slot.appendChild(this._epEl);
+    this._epEl.hass = this._h;
   }
 
   // --- room ---
@@ -349,6 +378,7 @@ class DashPilotCard extends HTMLElement {
     const root = this.shadowRoot;
     if (!root.firstChild) root.appendChild(tpl.content);
     else { const holder = document.createElement("div"); holder.appendChild(tpl.content); morph(root.lastElementChild, holder.lastElementChild); }
+    this._mountEp();
   }
 
   _wire() {
@@ -423,6 +453,19 @@ ha-icon{--mdc-icon-size:21px}
 .dock{margin-top:16px;min-height:72px;border-radius:28px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;font-size:11px;padding:10px}
 .dock div{text-align:center;opacity:.92}.dock b{display:block;font-size:17px;font-weight:500}
 .empty{padding:40px 10px;text-align:center;opacity:.7}
+.ppl{position:relative;display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 14px;padding:2px 18px}
+.pp{flex:none;width:64px;text-align:center;opacity:.6}.pp.home{opacity:1}
+.av{width:56px;height:56px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font-weight:700;font-size:20px;background:rgba(255,255,255,.1) center/cover;border:2px solid rgba(255,255,255,.15)}
+.pp.home .av{border-color:#7dffcf;box-shadow:0 0 14px rgba(125,255,207,.35)}
+.pp b{display:block;font-size:12.5px;font-weight:600}.pp small{display:block;font-size:10.5px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp.home small{color:#7dffcf;opacity:1}
+.tiles{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:14px}
+.tile{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:24px;background:var(--card);border:1px solid var(--line)}
+.tile b{font-size:24px;font-weight:300;display:block}.tile b em{font-style:normal;font-size:13px;opacity:.75}.tile small{font-size:11.5px;opacity:.7}
+.soc{width:48px;height:48px;border-radius:50%;flex:none;display:grid;place-items:center;background:conic-gradient(#7dffcf calc(var(--p)*1%),rgba(255,255,255,.1) 0)}
+.soc span{width:38px;height:38px;border-radius:50%;background:#0d0b18;display:grid;place-items:center;font-size:12.5px;font-weight:700}
+.fl .cnt{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:rgba(125,255,207,.25);color:#7dffcf;font-size:10.5px;margin-left:6px;padding:0 5px}
+.ep{position:relative;border-radius:26px;overflow:hidden}
 /* room */
 .nav{display:flex;justify-content:space-between;align-items:center}
 .circ{width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center}.circ.ghost{visibility:hidden}
