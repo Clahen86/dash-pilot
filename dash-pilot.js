@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.16.1";
+const VERSION = "0.17.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -405,10 +405,22 @@ class DashPilotCard extends HTMLElement {
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
-    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
       <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${esc(time)}</div>`}<div class="date">${esc(date)}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>`;
+  }
+  // Solnedgang: the day as an arc - where the sun is, when it rose and sets
+  _sunArc() {
+    const s = this._st("sun.sun"); if (!s) return "";
+    const a = s.attributes, up = s.state === "above_horizon", hm = (x) => x ? new Date(x).toLocaleTimeString(this._h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" }) : "";
+    const az = num(a.azimuth), f = up && az != null ? Math.max(0, Math.min(1, (az - 90) / 180)) : (az != null && az > 180 ? 1 : 0);
+    const ang = Math.PI * (1 - f), cx = 195, cy = 190, r = 160, sx = cx + r * Math.cos(ang), sy = cy - r * Math.sin(ang) * (up ? 1 : -.25);
+    return `<svg class="sunarc" viewBox="0 0 390 230" preserveAspectRatio="xMidYMin meet"><path d="M35 190 A160 160 0 0 1 355 190" fill="none" stroke="rgba(255,245,230,.4)" stroke-width="1.5" stroke-dasharray="2 5"/>
+      ${up ? `<path d="M35 190 A160 160 0 0 1 ${sx.toFixed(1)} ${sy.toFixed(1)}" fill="none" stroke="#fff3d6" stroke-width="2.5"/>` : ""}
+      <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="28" fill="#fff0c0" opacity="${up ? .25 : .08}"/><circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="14" fill="${up ? "#fff4d0" : "#c9c3ff"}"/>
+      <line x1="0" y1="190" x2="390" y2="190" stroke="rgba(255,245,230,.45)" stroke-width="1"/>
+      <text x="22" y="212" fill="rgba(255,245,230,.85)" font-size="11" letter-spacing="1.5">↑ ${hm(a.next_rising)}</text><text x="368" y="212" fill="rgba(255,245,230,.85)" font-size="11" text-anchor="end" letter-spacing="1.5">${hm(a.next_setting)} ↓</text></svg>`;
   }
   _floorTabs() {
     const floors = this._home.floors.length ? this._home.floors : [{ floor_id: null, name: "" }];
@@ -429,7 +441,8 @@ class DashPilotCard extends HTMLElement {
       // a machine running in the room says so on its tile
       const run = r.machines.map((m) => this._st(m)).find((x) => x?.state === "running");
       if (run) { const ft = run.attributes.finish_time ? new Date(run.attributes.finish_time) : null; const left = ft && !isNaN(ft) ? Math.max(0, Math.round((ft - Date.now()) / 60000)) : null; sub = `${run.attributes.name || ""}${left != null ? ` · ${left} ${t.min}` : ""}`; }
-      return `<button class="r ${n.on ? "on" : ""}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}">
+      const busy = n.on * 2 + (n.occ ? 2 : 0) + (run ? 2 : 0) + (n.mood ? 1 : 0), size = busy >= 4 ? "l" : busy >= 2 ? "m" : "s";
+      return `<button class="r ${n.on ? "on" : ""} sz-${size}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}">
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
@@ -469,6 +482,8 @@ class DashPilotCard extends HTMLElement {
     })() : "";
     return `<div class="wrap home editing">${this._header()}
       <div class="say small">${dk ? "Træk rummene på plads. Tryk på øjet for at skjule et rum, og på paletten for farve, ikon og navn." : "Drag the rooms into place. Tap the eye to hide a room, the palette for colour, icon and name."}</div>
+      <div class="sec"><span>${dk ? "Design" : "Design"}</span></div>
+      <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Solnedgang", "Sunset"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
       <div class="floors">${bar}</div>
@@ -481,6 +496,7 @@ class DashPilotCard extends HTMLElement {
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
       people: Array.isArray(L.people) ? [...L.people] : null };
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
+    this._designAtEdit = this._c.design;
     this._editing = true; this._sig = null; this._render();
   }
   async _saveEdit(reset) {
@@ -490,6 +506,7 @@ class DashPilotCard extends HTMLElement {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
       if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
       const strategy = { ...cfg.strategy }; if (layout) strategy.layout = layout; else delete strategy.layout;
+      if (d.design) strategy.design = d.design;
       await this._h.callWS({ type: "lovelace/config/save", url_path: path, config: { ...cfg, strategy } });
       this._c = { ...this._c, layout };  // the dashboard reloads with it; until then this card shows it
       this._home = applyLayout(buildHome(this._h), layout);
@@ -957,9 +974,10 @@ class DashPilotCard extends HTMLElement {
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
       else if (a === "edit") this._startEdit();
-      else if (a === "ecancel") { this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render(); }
+      else if (a === "ecancel") { if (this._draft?.design) this._c = { ...this._c, design: this._designAtEdit }; this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render(); }
       else if (a === "esave") this._saveEdit(false);
       else if (a === "ereset") this._saveEdit(true);
+      else if (a === "edesign") { this._draft.design = id; this._c = { ...this._c, design: id }; this._sig = null; this._render(); }
       else if (a === "ehide") { const H = new Set(this._draft.hidden); H.has(id) ? H.delete(id) : H.add(id); this._draft.hidden = [...H]; this._sig = null; this._render(); }
       else if (a === "estyle") { this._styleFor = id || null; this._sig = null; this._render(); }
       else if (a === "ecolor") { (this._draft.rooms[id] = this._draft.rooms[id] || {}).color = el.dataset.c; this._sig = null; this._render(); }
@@ -1223,6 +1241,55 @@ button.row{width:100%;text-align:left}
 .blinds{display:flex;gap:8px;margin-top:12px}.blinds button{flex:1;text-align:center;padding:11px 0;border-radius:14px;background:rgba(255,255,255,.07);font-size:12.5px}
 .blinds button.on{background:var(--fg);color:var(--bg)}
 button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
+/* ================= Dybhav: bubbles in the deep ================= */
+.d-dybhav{--bg:#010812;--fg:#e8f7ff;--card:rgba(40,120,180,.09);--line:rgba(90,200,255,.16);--hl:linear-gradient(90deg,#4ff2ff,#7d8bff);
+  background:radial-gradient(130% 60% at 50% 0%,#0a3a63 0%,#03192e 45%,#010a14 85%)}
+.d-dybhav .sky .a1{background:#0a6aa8}.d-dybhav .sky .a2{background:#00a3c4;opacity:.7}.d-dybhav .sky .a3{background:#3b2bd6;opacity:.5}
+.d-dybhav .wrap::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,rgba(127,247,255,.9) 0 1.5px,transparent 2px),radial-gradient(circle,rgba(127,247,255,.6) 0 1px,transparent 1.5px);
+  background-size:170px 210px,110px 150px;background-position:20px 300px,70px 380px;opacity:.6;animation:rise 30s linear infinite}
+@keyframes rise{to{background-position:20px -120px,70px -40px}}
+.d-dybhav .rooms{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
+.d-dybhav .r{border-radius:50%;aspect-ratio:1;align-items:center;justify-content:center;text-align:center;padding:10px;
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.26),rgba(255,255,255,.04) 38%,rgba(255,255,255,.02) 60%,rgba(120,220,255,.16) 100%);border:1px solid rgba(160,230,255,.32)}
+.d-dybhav .r::after{content:"";position:absolute;width:18%;height:10%;border-radius:50%;background:rgba(255,255,255,.5);top:14%;left:22%;filter:blur(2px);transform:rotate(-30deg)}
+.d-dybhav .r.on{box-shadow:inset 0 0 40px color-mix(in srgb,var(--c) 70%,transparent),0 0 36px color-mix(in srgb,var(--c) 45%,transparent);border-color:color-mix(in srgb,var(--c) 80%,#fff)}
+.d-dybhav .r.on::before{display:none}
+.d-dybhav .r .hd{flex-direction:column;align-items:center;gap:2px}.d-dybhav .r .t{font-size:20px}
+.d-dybhav .r.sz-l{width:46%}.d-dybhav .r.sz-m{width:34%}.d-dybhav .r.sz-s{width:27%}
+.d-dybhav .r.sz-s .s{display:none}
+.d-dybhav .card{border-radius:34px}.d-dybhav .slider{border-radius:29px}.d-dybhav .m{border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.d-dybhav .fl,.d-dybhav .pill,.d-dybhav .meal,.d-dybhav .tile,.d-dybhav .row{border-radius:999px}
+/* ================= Solnedgang: a sky, the sun's arc, rooms as layers ================= */
+.d-sol{--bg:#1b0c18;--fg:#fff4ea;--card:rgba(255,200,160,.08);--line:rgba(255,190,150,.18);--hl:linear-gradient(90deg,#ffd36b,#ff6f91);
+  background:linear-gradient(180deg,#ff9a5a 0px,#ff6a7a 230px,#a8418f 420px,#3b1a4a 620px,#1b0c18 900px);font-family:"DejaVu Serif",Georgia,"Times New Roman",serif}
+.d-sol .sky{display:none}
+.d-sol .sunarc{position:absolute;left:0;right:0;top:0;width:100%;max-width:760px;margin:0 auto;pointer-events:none}
+.d-sol .home .top{margin-top:96px;justify-content:center;text-align:center}.d-sol .home .top>div:first-child{width:100%}
+.d-sol .home .wx{position:absolute;right:0;top:-80px}
+.d-sol .time{font-weight:400}.d-sol .say{font-style:italic;text-align:center;margin:30px auto 18px}
+.d-sol .rooms{display:flex;flex-direction:column;gap:0;margin:0 -18px}
+.d-sol .r{aspect-ratio:auto;border-radius:0;border:0;border-top:1px solid var(--line);background:transparent;flex-direction:row;align-items:center;gap:14px;padding:16px 22px 16px 26px}
+.d-sol .r::before{display:block;content:"";position:absolute;left:0;top:0;bottom:0;width:5px;height:auto;border-radius:0;filter:none;background:var(--rc);opacity:.35;inset:0 auto 0 0}
+.d-sol .r.on{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 50%,transparent),transparent 85%)}.d-sol .r.on::before{opacity:1;width:5px;height:auto;top:0;right:auto;filter:none}
+.d-sol .r .hd{display:contents}.d-sol .r .hd ha-icon{order:0}.d-sol .r .t{order:3;margin-left:auto;font-size:22px}
+.d-sol .r>div:last-child{order:1}.d-sol .r .n{font-size:22px;font-weight:400}.d-sol .r .s{font-family:Inter,"Segoe UI",sans-serif;font-size:12px}
+.d-sol .card{border-radius:6px}.d-sol .fl,.d-sol .meal,.d-sol .pill,.d-sol .row,.d-sol .tile{border-radius:6px}
+.d-sol .ptitle,.d-sol .hero h1{font-weight:400}
+/* ================= E-papir: black on white, bold, framed ================= */
+.d-paper{--bg:#fff;--fg:#000;--card:#fff;--line:#000;--hl:linear-gradient(#000,#000);background:#fff;color:#000;font-family:"Helvetica Neue",Arial,sans-serif}
+.d-paper .sky,.d-paper .wrap::after{display:none}
+.d-paper .time,.d-paper .ptitle,.d-paper .hero h1{font-weight:900;letter-spacing:-.05em}
+.d-paper .say b{color:#fff;-webkit-text-fill-color:#fff;background:#000;padding:0 6px;border-radius:7px}
+.d-paper .r,.d-paper .card,.d-paper .fl,.d-paper .meal,.d-paper .row,.d-paper .tile,.d-paper .dock,.d-paper .circ,.d-paper .pill{border:3px solid #000;border-radius:16px;background:#fff;box-shadow:none}
+.d-paper .r.on,.d-paper .fl.on{background:#000;color:#fff}.d-paper .r.on::before{display:none}.d-paper .r .t{font-weight:900}
+.d-paper .r .hd ha-icon{color:inherit}.d-paper .r:not(.on){background:#fff}
+.d-paper .mic{background:#000;color:#fff;box-shadow:none}.d-paper .fl .cnt{background:#000;color:#fff}.d-paper .fl.on .cnt{background:#fff;color:#000}
+.d-paper .slider{background:#fff;border:3px solid #000}.d-paper .slider i{background:#000}.d-paper .slider span{color:#fff;mix-blend-mode:difference}
+.d-paper .pp .av{border-color:#000}.d-paper .pp.home .av{background:#000;color:#fff;box-shadow:none}.d-paper .pp.home small{color:#000;font-weight:700}
+.d-paper .m,.d-paper .lamp,.d-paper .chips button,.d-paper .blinds button,.d-paper .pm button,.d-paper .ctl button,.d-paper .lv button{background:#fff;border:2px solid #000;color:#000}
+.d-paper .m.on,.d-paper .chips button.on,.d-paper .lv button.on{background:#000;color:#fff;box-shadow:none}
+.d-paper .ring{background:conic-gradient(#000 calc(var(--p)*1%),#ddd 0)}.d-paper .ring>div{background:#fff}
+.d-paper .top{border-bottom:4px solid #000;padding-bottom:10px}
 `;
 DashPilotCard._all = new Set();
 customElements.get("dash-pilot-card") || customElements.define("dash-pilot-card", DashPilotCard);
