@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.15.0";
+const VERSION = "0.15.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -647,7 +647,21 @@ class DashPilotCard extends HTMLElement {
     if (chosen && plans.includes(chosen)) return chosen;
     return [...plans].sort((a, b) => String(this._st(b)?.last_changed).localeCompare(String(this._st(a)?.last_changed)))[0];
   }
+  // a plan's own name, as it was set up in HA ("365discount · Zofia"); the store's name when it can't be read
+  _loadMealNames() {
+    if (DashPilotCard._mealNames || DashPilotCard._mealNamesLoading || !this._h.callWS) return;
+    DashPilotCard._mealNamesLoading = true;
+    const ids = this._home.meals || [];
+    Promise.all([this._h.callWS({ type: "config_entries/get", domain: "madplan" }), this._h.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids })])
+      .then(([entries, ents]) => {
+        const title = Object.fromEntries((entries || []).map((e) => [e.entry_id, String(e.title || "").replace(/^Madplan\s*/i, "")]));
+        DashPilotCard._mealNames = Object.fromEntries(ids.map((id) => [id, title[ents?.[id]?.config_entry_id]]).filter(([, n]) => n));
+        DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
+      }).catch(() => { DashPilotCard._mealNames = {}; });
+  }
   _mealLabel(p) {
+    this._loadMealNames();
+    if (DashPilotCard._mealNames?.[p]) return DashPilotCard._mealNames[p];
     const a = this._st(p)?.attributes || {}, same = (this._home.meals || []).filter((x) => this._st(x)?.attributes?.butik === a.butik).length > 1;
     const pers = this._st((a.dag_entiteter || [])[0])?.attributes?.personer;
     return `${a.butik || a.friendly_name || p}${same && pers ? ` · ${pers} ${this.t.pers}` : ""}`;
