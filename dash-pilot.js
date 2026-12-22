@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -214,7 +214,8 @@ class DashPilotCard extends HTMLElement {
     return `${greet}. ${bits.length ? bits.join(", ") + ` ${t.and} ` + last : last.charAt(0).toUpperCase() + last.slice(1)}.`;
   }
   _people() {
-    return Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person."))
+    // only people in use: a person nobody knows where is (a tablet, a car's tracker) is left out
+    return Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && !["unknown", "unavailable"].includes(s.state))
       .map((s) => ({ name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
         where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }));
   }
@@ -347,10 +348,11 @@ class DashPilotCard extends HTMLElement {
     for (const m of mach) rows.push(`<div class="row"><ha-icon icon="mdi:washing-machine"></ha-icon><b>${esc(m.name)}</b><div class="bar"><i style="width:${Math.round(m.progress ?? 0)}%"></i></div><small>${m.left != null ? `${m.left} ${t.min}` : ""}</small></div>`);
     if (plan) rows.push(`<div class="row"><ha-icon icon="mdi:lightning-bolt"></ha-icon><b>${lang(h) === "da" ? "Strøm i dag" : "Power today"}</b><div class="plan">${plan.map((p) => `<i style="height:${20 + p.x * 80}%;background:${p.c}"></i>`).join("")}</div></div>`);
     const dock = this._energyDock();
+    const ep = this._epCard();  // Energy Pilot shows it all: none of our own energy cards then
     return `<div class="wrap">${this._header(t.energy)}
-      <div class="slot">${this._tiles()}</div>
+      <div class="slot">${ep ? "" : this._tiles()}</div>
       <div class="ep" data-keep></div>
-      <div class="list">${rows.join("")}</div>
+      <div class="list">${ep ? "" : rows.join("")}</div>
       <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
   }
   _tiles() {
@@ -419,9 +421,11 @@ class DashPilotCard extends HTMLElement {
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
-    const root = this.shadowRoot;
-    if (!root.firstChild) root.appendChild(tpl.content);
-    else { const holder = document.createElement("div"); holder.appendChild(tpl.content); morph(root.lastElementChild, holder.lastElementChild); }
+    // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
+    const holder = document.createElement("div"); holder.appendChild(tpl.content);
+    const box = holder.querySelector(".dp"), style = holder.querySelector("style");
+    if (!this._box || !this._box.isConnected) { this.shadowRoot.prepend(style, box); this._box = box; }
+    else morph(this._box, box);
     this._mountEp();
   }
 
@@ -567,9 +571,9 @@ class DashPilotStrategy {
     return {
       views: [
         { title: da ? "Hjem" : "Home", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
+        { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
         ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
         ...(rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
-        { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
