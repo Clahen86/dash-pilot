@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.17.0";
+const VERSION = "0.17.2";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -193,7 +193,7 @@ const TOKENS = {
     base: "linear-gradient(165deg,rgba(22,18,40,.94),rgba(10,8,20,.94))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(107,77,255,.25),transparent 62%)" },
   dybhav: { card: "rgba(40,120,180,.09)", panel: "rgba(3,20,36,.94)", bg: "#010812", fg: "#e8f7ff", muted: "rgba(232,247,255,.7)", faint: "rgba(232,247,255,.5)",
     line: "rgba(90,200,255,.16)", field: "rgba(90,200,255,.1)", off: "rgba(255,255,255,.14)", accent: "#4ff2ff", accent2: "#7d8bff", onAccent: "#01121f",
-    fill: "linear-gradient(90deg,#0a6aa8,#4ff2ff)", glow: "0 0 18px rgba(79,242,255,.5)", radius: "999px 999px 28px 28px",
+    fill: "linear-gradient(90deg,#0a6aa8,#4ff2ff)", glow: "0 0 18px rgba(79,242,255,.5)", radius: "34px",
     base: "radial-gradient(130% 90% at 50% 0%,rgba(10,58,99,.95),rgba(1,10,20,.96))", corner: "radial-gradient(80% 60% at 20% 110%,rgba(79,242,255,.18),transparent 62%)" },
   sol: { card: "rgba(255,200,160,.08)", panel: "rgba(36,17,26,.94)", bg: "#1a0b12", fg: "#fff3ea", muted: "rgba(255,243,234,.72)", faint: "rgba(255,243,234,.5)",
     line: "rgba(255,190,150,.18)", field: "rgba(255,200,160,.1)", off: "rgba(255,255,255,.16)", accent: "#ffb35c", accent2: "#ff6f91", onAccent: "#2a0f18",
@@ -516,7 +516,8 @@ class DashPilotCard extends HTMLElement {
   _peopleRow() {
     return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
   }
-  _gp(r) { return !!(r.mood && customElements.get("glow-pilot-card")); }
+  _appCards() { return this._c.design !== "paper"; }  // our apps' cards are colourful: E-paper draws its own
+  _gp(r) { return !!(r.mood && customElements.get("glow-pilot-card") && this._appCards()); }
   _gpSlot(r, hideName) { return `<div class="emb" data-keep data-card="glow-pilot-card" data-area="${esc(r.id)}" data-key="gp:${esc(r.id)}" style="${tokenStyle(this._c.design)}${hideName ? ";--dp-gp-name:none" : ""}"></div>`; }
   _lightBlock(r, title) {
     if (this._gp(r)) return this._gpSlot(r, !title);  // on the room's own page its name is already in the heading
@@ -596,7 +597,7 @@ class DashPilotCard extends HTMLElement {
     const t = this.t, h = this._h, all = this._home.rooms;
     const withC = all.filter((r) => r.climate.length);
     const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
-    const vp = !!(customElements.get("varmepilot-card") && this._st("sensor.varmepilot"));
+    const vp = !!(customElements.get("varmepilot-card") && this._st("sensor.varmepilot") && this._appCards());
     const saved = this._st("sensor.varmepilot")?.attributes?.saved;
     const da = lang(h) === "da";
     if (vp) return `<div class="wrap">${this._header(t.heat)}
@@ -846,7 +847,7 @@ class DashPilotCard extends HTMLElement {
     if (r.k === "kitchen") html += this._mealCard();
     if (r.lights.length) html += this._lightBlock(r, false);
     // Varmepilot runs the room: its own room card (temperature, plan, boost, + / −)
-    const vpRoom = customElements.get("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
+    const vpRoom = this._appCards() && customElements.get("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
     html += vpRoom ? `<div class="emb" data-keep data-card="varmepilot-room-card" data-area="${esc(r.id)}" data-key="vpr:${esc(r.id)}" style="${tokenStyle(this._c.design)}"></div>` : this._heatBlock(r, false);
     for (const m of r.media) {
       const s = this._st(m); if (!s || s.state === "unavailable") continue;
@@ -1257,6 +1258,8 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-dybhav .r .hd{flex-direction:column;align-items:center;gap:2px}.d-dybhav .r .t{font-size:20px}
 .d-dybhav .r.sz-l{width:46%}.d-dybhav .r.sz-m{width:34%}.d-dybhav .r.sz-s{width:27%}
 .d-dybhav .r.sz-s .s{display:none}
+.d-dybhav .r .n{font-size:12px;line-height:1.15;word-break:normal;overflow-wrap:normal;max-width:100%}.d-dybhav .r.sz-s .n{font-size:11px}.d-dybhav .r.sz-l .n{font-size:15px}
+.d-dybhav .r .s{font-size:10.5px;line-height:1.2}
 .d-dybhav .card{border-radius:34px}.d-dybhav .slider{border-radius:29px}.d-dybhav .m{border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .d-dybhav .fl,.d-dybhav .pill,.d-dybhav .meal,.d-dybhav .tile,.d-dybhav .row{border-radius:999px}
 /* ================= Solnedgang: a sky, the sun's arc, rooms as layers ================= */
@@ -1290,6 +1293,10 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-paper .m.on,.d-paper .chips button.on,.d-paper .lv button.on{background:#000;color:#fff;box-shadow:none}
 .d-paper .ring{background:conic-gradient(#000 calc(var(--p)*1%),#ddd 0)}.d-paper .ring>div{background:#fff}
 .d-paper .top{border-bottom:4px solid #000;padding-bottom:10px}
+.d-paper .pipe{background:#fff!important;border:3px solid #000;box-shadow:none!important}.d-paper .pipe.hot{background:#000!important;color:#fff}
+.d-paper .cbar{background:#ddd}.d-paper .cbar i{background:#000!important}.d-paper .fanbtn{background:#fff;border:3px solid #000}.d-paper .fanbtn.on{background:#000;color:#fff}
+.d-paper .bar i,.d-paper .plan i{background:#000!important}.d-paper .saved{background:#fff;border:3px solid #000}.d-paper .saved b{color:#000}
+.d-paper .m .d{border:2px solid #000}.d-paper .lamp i{background:#000;box-shadow:none}.d-paper .lamp.off i{background:#fff;border:2px solid #000}
 `;
 DashPilotCard._all = new Set();
 customElements.get("dash-pilot-card") || customElements.define("dash-pilot-card", DashPilotCard);
