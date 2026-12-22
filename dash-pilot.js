@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.18.0";
+const VERSION = "0.19.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -47,7 +47,7 @@ const T = {
 // ---------- Opdag: the family of apps, gently ----------
 const APPS = [
   { d: "energy_pilot", repo: "Energy-pilot", n: "Energy Pilot", i: "mdi:lightning-bolt", c: "#ffd36b", da: "Lader batteri og bil, når strømmen er billigst, og bruger solen klogt.", en: "Charges battery and car when power is cheapest and uses the sun wisely." },
-  { d: "heat_pilot", repo: "Heat-pilot", n: "Varmepilot", i: "mdi:radiator", c: "#ff7a59", da: "Varmer hvert rum klogt efter vejret og hvem der er hjemme.", en: "Heats each room wisely by the weather and who is home." },
+  { d: "heat_pilot", repo: "Heat-pilot", n: "Heat Pilot", nda: "Varmepilot", i: "mdi:radiator", c: "#ff7a59", da: "Varmer hvert rum klogt efter vejret og hvem der er hjemme.", en: "Heats each room wisely by the weather and who is home." },
   { d: "glow_pilot", repo: "glow-pilot", n: "Glow Pilot", i: "mdi:lightbulb-auto", c: "#b59bff", da: "Stemninger og lys, der passer til rummet og tiden på dagen.", en: "Moods and light that fit the room and the time of day." },
   { d: "appliance_watch", repo: "appliance-watch", n: "Appliance Watch", i: "mdi:washing-machine", c: "#64d2ff", da: "Ved hvornår vask, tørretumbler og opvask er færdig.", en: "Knows when the washer, dryer and dishwasher are done." },
   { d: "madplan", repo: "ha-madplan", n: "Madplan", i: "mdi:silverware-fork-knife", c: "#4cd28a", da: "Ugens aftensmad, opskrifter og indkøbsliste til familien.", en: "The week's dinners, recipes and shopping list for the family." },
@@ -58,6 +58,9 @@ const APPS = [
   { d: "replace_device", repo: "ha-replace-device", n: "Replace Device", i: "mdi:swap-horizontal", c: "#ff6f91", da: "Skift en enhed uden at miste automationer og navne.", en: "Swap a device without losing automations and names." },
 ];
 const KOFI = "https://ko-fi.com/clahen86";
+// English names work in the YAML too: aurora, deep-sea, sunset, e-paper
+const DESIGN_ALIAS = { aurora: "nordlys", "deep-sea": "dybhav", deepsea: "dybhav", ocean: "dybhav", sunset: "sol", solnedgang: "sol", "e-paper": "paper", epaper: "paper", "e-papir": "paper" };
+const designKey = (d) => { const k = String(d || "nordlys").toLowerCase(); return DESIGN_ALIAS[k] || (["nordlys", "dybhav", "sol", "paper"].includes(k) ? k : "nordlys"); };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
   away: ["Ude", "Away"], summer: ["Sommer", "Summer"], fireplace: ["Brændeovn", "Fireplace"], night: ["Nat", "Night"], boost: ["Boost", "Boost"], eco: ["Eco", "Eco"],
   sleep: ["Sove", "Sleep"], standby: ["Standby", "Standby"] };
@@ -254,7 +257,7 @@ class DashPilotCard extends HTMLElement {
   connectedCallback() { DashPilotCard._all.add(this); }
   disconnectedCallback() { DashPilotCard._all.delete(this); }
   setConfig(c) {
-    this._c = { mode: "home", design: "nordlys", ...c };
+    this._c = { mode: "home", ...c, design: designKey(c.design) };
     if (!this.shadowRoot) { this.attachShadow({ mode: "open" }); this._wire(); }
     this._sig = null;
   }
@@ -417,19 +420,21 @@ class DashPilotCard extends HTMLElement {
 
   _header(title) {
     const h = this._h, now = new Date();
-    const time = now.toLocaleTimeString(h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" });
+    // 12-hour locales: "4:01" big and "PM" small beside it, so the clock stays on one line
+    const parts = new Intl.DateTimeFormat(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
+    const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => esc(p.value)).join("").trim(), ampm = parts.find((p) => p.type === "dayPeriod")?.value;
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
     return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
-      <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${esc(time)}</div>`}<div class="date">${esc(date)}</div></div>
+      <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>`;
   }
   // Solnedgang: the day as an arc - where the sun is, when it rose and sets
   _sunArc() {
     const s = this._st("sun.sun"); if (!s) return "";
-    const a = s.attributes, up = s.state === "above_horizon", hm = (x) => x ? new Date(x).toLocaleTimeString(this._h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" }) : "";
+    const a = s.attributes, up = s.state === "above_horizon", hm = (x) => x ? new Date(x).toLocaleTimeString(this._h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }) : "";
     const az = num(a.azimuth), f = up && az != null ? Math.max(0, Math.min(1, (az - 90) / 180)) : (az != null && az > 180 ? 1 : 0);
     const ang = Math.PI * (1 - f), cx = 195, cy = 190, r = 160, sx = cx + r * Math.cos(ang), sy = cy - r * Math.sin(ang) * (up ? 1 : -.25);
     return `<svg class="sunarc" viewBox="0 0 390 230" preserveAspectRatio="xMidYMin meet"><path d="M35 190 A160 160 0 0 1 355 190" fill="none" stroke="rgba(255,245,230,.4)" stroke-width="1.5" stroke-dasharray="2 5"/>
@@ -482,9 +487,9 @@ class DashPilotCard extends HTMLElement {
     const mine = APPS.filter((a) => have.has(a.d)), more = APPS.filter((a) => !have.has(a.d));
     const gh = (a) => `https://github.com/Clahen86/${a.repo}`;
     const hacs = (a) => `https://my.home-assistant.io/redirect/hacs_repository/?owner=Clahen86&repository=${a.repo}&category=integration`;
-    const big = (a) => `<div class="app" style="--ac:${a.c}"><a class="ahd" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><span><b>${esc(a.n)}</b><small>${esc(dk ? a.da : a.en)}</small></span></a>
+    const big = (a) => `<div class="app" style="--ac:${a.c}"><a class="ahd" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><span><b>${esc(dk && a.nda ? a.nda : a.n)}</b><small>${esc(dk ? a.da : a.en)}</small></span></a>
       <div class="abt"><a class="get" href="${hacs(a)}" target="_blank" rel="noopener"><ha-icon icon="mdi:download"></ha-icon>${dk ? "Hent" : "Get"}</a><a href="${gh(a)}" target="_blank" rel="noopener">${dk ? "Læs mere" : "Read more"}</a></div></div>`;
-    const small = (a) => `<a class="mine" style="--ac:${a.c}" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><b>${esc(a.n)}</b><ha-icon class="ok" icon="mdi:check-circle"></ha-icon></a>`;
+    const small = (a) => `<a class="mine" style="--ac:${a.c}" href="${gh(a)}" target="_blank" rel="noopener"><span class="aic"><ha-icon icon="${a.i}"></ha-icon></span><b>${esc(dk && a.nda ? a.nda : a.n)}</b><ha-icon class="ok" icon="mdi:check-circle"></ha-icon></a>`;
     return `<div class="wrap disc">${this._header(dk ? "Opdag" : "Discover")}
       <div class="say">${more.length ? (dk ? `Dash Pilot bliver bedre med <b>flere apps</b>. De er gratis og passer ind i dit design.` : `Dash Pilot gets better with <b>more apps</b>. They are free and fit your design.`) : (dk ? "Du har <b>alle apps</b>. Tak!" : "You have <b>every app</b>. Thank you!")}</div>
       ${more.length ? `<div class="sec"><span>${dk ? "Prøv også" : "Try also"}</span></div><div class="apps">${more.map(big).join("")}</div>` : ""}
@@ -580,7 +585,7 @@ class DashPilotCard extends HTMLElement {
       const act = { heating: t.heating, idle: t.idle, cooling: t.cooling, off: t.hvacOff }[a.hvac_action] || "";
       const vp = (h.entities?.[c]?.platform || "").includes("heat_pilot") || c.includes("varmepilot");
       const hum = this._roomNow(r).hum;
-      out.push(`<div class="card"><h3>${title ? `<button class="lnk" data-act="room" data-id="${esc(r.id)}">${esc(r.name)} ›</button>` : t.heat}${vp ? "<em>Varmepilot</em>" : ""}</h3><div class="climate">
+      out.push(`<div class="card"><h3>${title ? `<button class="lnk" data-act="room" data-id="${esc(r.id)}">${esc(r.name)} ›</button>` : t.heat}${vp ? `<em>${da(h) ? "Varmepilot" : "Heat Pilot"}</em>` : ""}</h3><div class="climate">
         <div class="ring" style="--p:${Math.round(pct * 100)}"><div><b>${tgt != null ? fmt(h, tgt) + "°" : "–"}</b><small>${t.target}</small></div></div>
         <div class="cl-txt"><b>${esc(act)}</b><br>${cur != null ? fmt(h, cur) + "° " + (lang(h) === "da" ? "nu" : "now") : ""}${hum != null ? ` · ${Math.round(hum)} %` : ""}</div>
         <div class="pm"><button data-act="temp" data-id="${esc(c)}" data-d="0.5">+</button><button data-act="temp" data-id="${esc(c)}" data-d="-0.5">−</button></div></div></div>`);
@@ -638,7 +643,7 @@ class DashPilotCard extends HTMLElement {
     const saved = this._st("sensor.varmepilot")?.attributes?.saved;
     const da = lang(h) === "da";
     if (vp) return `<div class="wrap">${this._header(t.heat)}
-      <div class="slot">${saved && saved.pct != null ? `<div class="saved"><b>${saved.pct > 0 ? (da ? "Sparet " : "Saved ") : ""}${fmt(h, Math.abs(saved.pct), 0)} %</b><span>${da ? "fjernvarme" : "heating"}${saved.since ? (da ? " siden " : " since ") + new Date(saved.since).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" }) : ""}${saved.pm != null ? ` · ± ${fmt(h, saved.pm, 0)} %` : ""}${saved.sure ? "" : (da ? " · endnu usikkert" : " · not sure yet")}</span><em>Varmepilot</em></div>` : ""}</div>
+      <div class="slot">${saved && saved.pct != null ? `<div class="saved"><b>${saved.pct > 0 ? (da ? "Sparet " : "Saved ") : ""}${fmt(h, Math.abs(saved.pct), 0)} %</b><span>${da ? "fjernvarme" : "heating"}${saved.since ? (da ? " siden " : " since ") + new Date(saved.since).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" }) : ""}${saved.pm != null ? ` · ± ${fmt(h, saved.pm, 0)} %` : ""}${saved.sure ? "" : (da ? " · endnu usikkert" : " · not sure yet")}</span><em>${da ? "Varmepilot" : "Heat Pilot"}</em></div>` : ""}</div>
       <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}</div>
       ${this._st("sensor.varmepilot").attributes.vent ? `<div class="emb card0" data-keep data-card="varmepilot-vent-card" data-key="vpv" style="${tokenStyle(this._c.design)}"></div>` : ""}
       <div class="emb card0" data-keep data-card="varmepilot-card" data-key="vp" style="${tokenStyle(this._c.design)}"></div></div>`;
@@ -1118,7 +1123,7 @@ ha-icon{--mdc-icon-size:21px}
 @media (prefers-reduced-motion:reduce){.sky i{animation:none}}
 .top,.say,.rooms,.sec,.list,.dock,.floors,.nav,.hero,.card,.empty{position:relative}
 .top{display:flex;justify-content:space-between;gap:12px;margin-bottom:16px}
-.time{font-size:84px;font-weight:200;letter-spacing:-.05em;line-height:.9}
+.time{font-size:84px;font-weight:200;letter-spacing:-.05em;line-height:.9;white-space:nowrap}.time .ap{font-size:22px;letter-spacing:.04em;margin-left:8px;opacity:.75;font-weight:400}
 .date{font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;opacity:.72;margin-top:8px}
 .wx{text-align:right;font-size:13px;opacity:.88;margin-top:12px}.wx b{display:block;font-size:30px;font-weight:300}
 .say{margin:22px 0 18px;font-size:21px;line-height:1.32;font-weight:300;max-width:560px}
@@ -1505,7 +1510,7 @@ if (!window.__dashPilotVoice) {
 // ---------- the dashboard strategy: views made from the areas ----------
 class DashPilotStrategy {
   static async generate(config, hass) {
-    const design = config.design || "nordlys";
+    const design = designKey(config.design);
     const { rooms, fans, vacuums, machines, meals } = buildHome(hass);
     const da = lang(hass) === "da";
     const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...(config.layout ? { layout: config.layout } : {}), ...extra });

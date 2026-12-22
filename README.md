@@ -1,0 +1,106 @@
+# Dash Pilot for Home Assistant
+
+<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="64" alt="Buy me a coffee at ko-fi.com"></a>
+
+A dashboard that builds itself. Dash Pilot reads your Home Assistant areas and floors and turns them into a beautiful home screen: the time, one sentence about what's going on, who's home and a tile for every room. No cards to set up, no YAML to write – add a room in Home Assistant and it shows up.
+
+![Aurora: the home page](images/home-aurora.png)
+
+## Four designs – each with its own shape
+
+Not just other colours. Every design draws the home in its own way.
+
+**Aurora** (above) – dark glass with northern lights. Rooms glow in the colour of their lights.
+
+**Deep Sea** – rooms float as bubbles. The more that's going on in a room, the bigger the bubble.
+
+![Deep Sea](images/home-deep-sea.png)
+
+**Sunset** – the sun's arc across the day with sunrise and sunset, rooms as layers in the evening sky.
+
+![Sunset](images/home-sunset.png)
+
+**E-paper** – black and white, bold and calm. Made for wall screens and e-ink displays.
+
+![E-paper](images/home-e-paper.png)
+
+## What it does
+
+- **Builds itself** from your areas, floors and devices: lights, temperature, humidity, CO₂, presence, climate, media players, blinds and curtains, robot vacuums and machines are found in every room.
+- **One sentence about the house**: "Good afternoon. The dishwasher is done in 12 min and power is cheap 03:00–06:00."
+- **People** with their photo or initial, home or away – choose who shows up.
+- **Floors** as tabs, with how many rooms have the lights on.
+- **Room pages**: brightness and colour temperature, moods, every lamp, heating with a target ring, blinds and curtains drawn as what they are (curtain, roller blind, venetian, vertical blinds, shutter), TV and music, machines and robot vacuums – "Vacuum the kitchen" when your robot knows the room.
+- **Pages that only appear when they make sense**: Energy, Light, Heating, Machines and Food.
+- **Voice**: tap the microphone and talk to Assist. Dash Pilot tells Assist which room you are in, so "turn off the light" means this room.
+- **Edit mode** on the dashboard itself (admins only): drag rooms into order, hide rooms, give them a colour, icon or name, choose the people and pick the design. Saved in the dashboard, so the whole family sees the same.
+- **Your language**: English and Danish, numbers, dates and the 12/24-hour clock follow your Home Assistant settings.
+
+## Even better with the other apps
+
+Dash Pilot works on plain Home Assistant. When one of these is installed, it adds its own part – in the dashboard's design:
+
+- **Energy Pilot** – the energy flow, battery, car and the day's plan on the Energy page
+- **Heat Pilot** – what it saves, every room's target and the ventilation on the Heating page
+- **Glow Pilot** – moods that fit each room on the Light page and the room pages
+- **Appliance Watch** – when the washer, dryer and dishwasher are done
+- **Madplan** – tonight's dinner on the home page and the week's plan on the Food page
+
+![Energy](images/energy.png)
+
+![Heating](images/heating.png)
+
+The Discover page shows the apps you don't have yet – gently, never as a pop-up.
+
+![Discover](images/discover.png)
+
+## Install
+
+1. In HACS, add this repository as a custom repository (type **Dashboard**), or use the button:
+
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Clahen86&repository=dash-pilot&category=plugin)
+
+2. Download **Dash Pilot** and reload the browser.
+3. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**, open it, choose **⋮ → Edit dashboard → ⋮ → Raw configuration editor** and replace everything with:
+
+   ```yaml
+   strategy:
+     type: custom:dash-pilot
+     design: aurora
+   ```
+
+4. Save. That's it – the dashboard builds itself. Change the design and the rooms later with the pencil on the home page.
+
+Designs: `aurora`, `deep-sea`, `sunset` and `e-paper`.
+
+Just want one part on another dashboard? Use the card:
+
+```yaml
+type: custom:dash-pilot-card
+mode: home        # home, room, lights, heat, energy, machines, food or discover
+area: living_room # for mode: room
+design: deep-sea
+```
+
+## Voice from any dashboard
+
+Any button can open Dash Pilot's voice window for a room:
+
+```yaml
+tap_action:
+  action: fire-dom-event
+  dash_pilot:
+    voice: kitchen
+```
+
+## Tips
+
+- Put your areas on floors in Home Assistant to get floor tabs.
+- Give areas an icon in Home Assistant – Dash Pilot uses it.
+- A room is found by its area: devices and entities without an area don't show up in a room.
+
+## Support
+
+Dash Pilot is free. If you like it, a coffee helps me keep making it – thank you! ☕
+
+<a href="https://ko-fi.com/clahen86"><img src="https://storage.ko-fi.com/cdn/kofi3.png?v=6" height="64" alt="Buy me a coffee at ko-fi.com"></a>
