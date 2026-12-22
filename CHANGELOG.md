@@ -6,6 +6,15 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.23.0 – 2026-12-22
+- The home page follows the day: in the morning the weather and cheap power, in the evening one tap for Cosy or Film in the living room, and at night open windows and doors, an unlocked door and "Turn off 5 lights". Dinner shows from midday to evening, and a finished machine says so
+- The sky follows the real weather: rain, snow, clouds, fog and a storm's flashes. Sunset takes its colours from where the sun really is, from a light day sky to a deep night
+- Wall screen: on a tablet, after two quiet minutes on the home page, a calm screen with a big clock, the date and the sentence about the house, dimmed at night. A touch wakes it
+- Rooms are recognised by the word that comes first ("Gang stueetagen" is a hallway, not a living room)
+
+## 0.22.1 – 2026-12-22
+- Dragging with a finger works on phones
+
 ## 0.22.0 – 2026-12-22
 - Move things like on a phone: hold a finger on a room on the home page, or on anything in a room (light, heating, TV, blinds, machines, your own cards), and everything wiggles. Drag it where you want it, and the page scrolls by itself near the top and bottom. Let go and it's saved for the whole family. The eye in the corner hides it, and Done (or a tap beside) stops the wiggling. Admins only
 

@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.22.1";
+const VERSION = "0.23.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -58,6 +58,12 @@ const APPS = [
   { d: "replace_device", repo: "ha-replace-device", n: "Replace Device", i: "mdi:swap-horizontal", c: "#ff6f91", da: "Skift en enhed uden at miste automationer og navne.", en: "Swap a device without losing automations and names." },
 ];
 const KOFI = "https://ko-fi.com/clahen86";
+const WXI = { sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", cloudy: "mdi:weather-cloudy",
+  rainy: "mdi:weather-rainy", pouring: "mdi:weather-pouring", snowy: "mdi:weather-snowy", "snowy-rainy": "mdi:weather-snowy-rainy", fog: "mdi:weather-fog",
+  lightning: "mdi:weather-lightning", "lightning-rainy": "mdi:weather-lightning-rainy", windy: "mdi:weather-windy", hail: "mdi:weather-hail" };
+// the sky follows the real weather: rain, snow, clouds, fog, a storm
+const wxKind = (c) => /pour|rain|hail/.test(c || "") ? (/lightning/.test(c) ? "storm" : "rain") : /snow/.test(c || "") ? "snow" : /lightning/.test(c || "") ? "storm" :
+  /fog/.test(c || "") ? "fog" : /cloud/.test(c || "") && c !== "partlycloudy" ? "cloud" : "";
 // English names work in the YAML too: aurora, deep-sea, sunset, e-paper
 const DESIGN_ALIAS = { aurora: "nordlys", "deep-sea": "dybhav", deepsea: "dybhav", ocean: "dybhav", sunset: "sol", solnedgang: "sol", "e-paper": "paper", epaper: "paper", "e-papir": "paper" };
 const designKey = (d) => { const k = String(d || "nordlys").toLowerCase(); return DESIGN_ALIAS[k] || (["nordlys", "dybhav", "sol", "paper"].includes(k) ? k : "nordlys"); };
@@ -92,8 +98,13 @@ const KINDS = [
 ];
 const kindOf = (name) => {
   const n = fold(name);
-  for (const [k, icon, c, words] of KINDS) if (words.some((w) => n.includes(w))) return { k, icon, c };
-  return { k: "other", icon: "mdi:home-outline", c: "#b59bff" };
+  // the word that comes first decides ("Gang stueetagen" is a hallway, "Spisestue" a dining room)
+  let best = null;
+  for (const [k, icon, c, words] of KINDS) for (const w of words) {
+    const i = n.indexOf(w);
+    if (i >= 0 && (!best || i < best.i)) best = { i, k, icon, c };
+  }
+  return best ? { k: best.k, icon: best.icon, c: best.c } : { k: "other", icon: "mdi:home-outline", c: "#b59bff" };
 };
 
 // Only what changed is touched, so icons, animations and a slider being dragged stay as they are.
@@ -417,6 +428,37 @@ class DashPilotCard extends HTMLElement {
     const w = Object.values(this._h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     return w ? { t: num(w.attributes.temperature), cond: w.state, unit: w.attributes.temperature_unit || "°" } : null;
   }
+  // morning, day, evening or night: what the home page puts first
+  _period(d = new Date()) { const hr = d.getHours(); return hr >= 5 && hr < 10 ? "morning" : hr < 15 && hr >= 10 ? "day" : hr >= 15 && hr < 21 ? "evening" : "night"; }
+  // "Right now" chips: what matters at this time of day - nothing to set up, only what the home has
+  _nowChips() {
+    const h = this._h, dk = da(h), P = this._period(), out = [], st = Object.values(h.states);
+    const chip = (icon, text, act = "", extra = "") => `<button class="nc" ${act ? `data-act="${act}"` : "disabled"} ${extra}><ha-icon icon="${icon}"></ha-icon><span>${text}</span></button>`;
+    const w = this._weather(), ws = st.find((x) => x.entity_id.startsWith("weather.") && x.state !== "unavailable");
+    const done = Object.values(h.states).filter((x) => x.entity_id.startsWith("sensor.") && x.attributes.kind && "finish_time" in x.attributes && x.state === "done");
+    // open windows and doors: one per device (a window with three sensors is one window), never a machine's door
+    const APPL = /vask|wash|opvask|dish|t[øo]rre|dry|ovn|oven|k[øo]l|fridge|frys|freez|mikro|micro|skab|cabinet|postkasse|mailbox/i;
+    const openDev = new Set(st.filter((x) => x.entity_id.startsWith("binary_sensor.") && ["window", "door", "opening", "garage_door"].includes(x.attributes.device_class)
+      && x.state === "on" && !APPL.test(`${x.entity_id} ${x.attributes.friendly_name || ""}`)).map((x) => h.entities?.[x.entity_id]?.device_id || x.entity_id));
+    const open = [...openDev];
+    // door locks - not a charger's authorisation or a child lock
+    const unlocked = st.filter((x) => x.entity_id.startsWith("lock.") && x.state === "unlocked" && !/auth|charg|lader|keba|wallbox|easee|zaptec|evse|child|b[øo]rn/i.test(`${x.entity_id} ${x.attributes.friendly_name || ""}`));
+    const lit = this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on");
+    if (P === "morning" && w) out.push(chip(WXI[w.cond] || "mdi:weather-partly-cloudy", `${w.t != null ? Math.round(w.t) + "° · " : ""}${esc(ws && h.formatEntityState ? h.formatEntityState(ws) : w.cond)}`));
+    if ((P === "morning" || P === "day") && this._cheap()) out.push(chip("mdi:lightning-bolt", `${dk ? "Billig strøm" : "Cheap power"} ${this._cheap().join("–")}`, "go", 'data-path="energi"'));
+    for (const m of done) out.push(chip("mdi:check-circle", `${esc(m.attributes.name || m.attributes.friendly_name || "")} ${dk ? "er færdig" : "is done"}`, "go", 'data-path="maskiner"'));
+    if (P === "evening") {
+      const liv = this._home.rooms.find((r) => r.k === "living" && r.mood && (this._st(r.mood)?.attributes?.options || []).includes("cosy"));
+      for (const k of ["cosy", "film"]) if (liv && (this._st(liv.mood).attributes.options || []).includes(k))
+        out.push(chip(k === "film" ? "mdi:movie-open" : "mdi:candle", `${this._moodName(k)} · ${esc(liv.name)}`, "mood", `data-id="${esc(liv.mood)}" data-opt="${k}"`));
+    }
+    if (P === "night" || P === "evening") {
+      if (open.length) out.push(chip("mdi:window-open-variant", dk ? `${open.length} ${open.length === 1 ? "vindue eller dør åben" : "vinduer eller døre åbne"}` : `${open.length} open`));
+      if (unlocked.length) out.push(chip("mdi:lock-open-variant", `${dk ? "Lås" : "Lock"} ${esc(unlocked[0].attributes.friendly_name || "")}`, "lock", `data-id="${esc(unlocked.map((x) => x.entity_id).join(","))}"`));
+    }
+    if (P === "night" && lit.length) out.push(chip("mdi:lightbulb-off", dk ? `Sluk ${lit.length} lys` : `Turn off ${lit.length} lights`, "alloff"));
+    return out.length ? `<div class="nows">${out.join("")}</div>` : "";
+  }
   _machines() {
     // Appliance Watch: a status sensor per machine with kind, finish_time and progress
     return Object.values(this._h.states).filter((s) => s.entity_id.startsWith("sensor.") && s.attributes.kind && "finish_time" in s.attributes)
@@ -506,7 +548,8 @@ class DashPilotCard extends HTMLElement {
     // two columns on a wide screen: the house on the left, the rooms on the right (one column on a phone)
     return `<div class="wrap home ${arr ? "arranging" : ""}"><div class="hl">${this._header()}
       <div class="say">${this._sentence()}</div>
-      <div class="slot">${this._mealLine()}</div>
+      <div class="slot">${this._nowChips()}</div>
+      <div class="slot">${["day", "evening"].includes(this._period()) ? this._mealLine() : ""}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div></div><div class="hr">
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
@@ -693,6 +736,24 @@ class DashPilotCard extends HTMLElement {
     el.style.transform = "";
     const r = el.getBoundingClientRect();
     el.style.transform = `translate(${lp.cx - lp.gx - r.left}px,${lp.cy - lp.gy - r.top}px) scale(1.03)`;
+  }
+  // A tablet on the wall: after two quiet minutes on the home page a calm screen - the clock, the sentence, the sky -
+  // dimmed at night; a touch wakes it. Only on a wide screen (a phone sleeps by itself).
+  _saver() {
+    if (!this._idle || this._c.mode !== "home") return "";
+    const h = this._h, now = new Date(), w = this._weather();
+    const parts = new Intl.DateTimeFormat(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
+    const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => esc(p.value)).join("").trim(), ap = parts.find((p) => p.type === "dayPeriod")?.value;
+    const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
+    const hr = now.getHours(), dim = hr >= 23 || hr < 6;
+    return `<div class="saver ${dim ? "dim" : ""}" data-act="wake"><div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+      <div class="sv"><div class="stime">${time}${ap ? `<small>${esc(ap)}</small>` : ""}</div><div class="sdate">${esc(date)}${w?.t != null ? ` · ${Math.round(w.t)}°` : ""}</div>
+      <div class="ssay">${this._sentence()}</div></div></div>`;
+  }
+  _idleArm() {
+    clearTimeout(this._idleT);
+    if (this._c.mode !== "home" || !this._box || this._box.clientWidth < 700 || this._editing) return;
+    this._idleT = setTimeout(() => { if (!this._lp && !this._arr) { this._idle = true; this._sig = null; this._render(); } }, 120000);
   }
   _scroller() {
     let n = this;
@@ -1204,16 +1265,23 @@ class DashPilotCard extends HTMLElement {
     // the owner's own cards go at the end of the page (not in edit mode, which has its own list)
     const withCards = this._editing || this._c.mode === "room" ? body : body.replace(/<\/div>\s*$/, `${this._ucHtml(this._ucPage())}</div>`);
     const tpl = document.createElement("template");
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${withCards}</div>`;
+    const sun = this._st("sun.sun"), el = num(sun?.attributes?.elevation);
+    const sky = el == null ? "" : el > 18 ? "sun-day" : el > -6 ? "sun-low" : "sun-night";
+    const wx = wxKind(this._weather()?.cond);
+    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx"></div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
     if (!this._box || !this._box.isConnected) { this.shadowRoot.prepend(style, box); this._box = box; }
     else morph(this._box, box);
     this._mountEp();
+    if (!this._idleT && !this._idle) this._idleArm();
   }
 
   _wire() {
+    // any touch: awake again, and the two quiet minutes start over
+    const wake = (ev) => { if (this._idle) { this._idle = false; this._sig = null; this._render(); ev?.preventDefault?.(); ev?.stopPropagation?.(); } this._idleArm(); };
+    this.shadowRoot.addEventListener("pointerdown", wake, true);
     this.shadowRoot.addEventListener("click", (ev) => {
       if (this._noClick && Date.now() - this._noClick < 600) { ev.stopPropagation(); ev.preventDefault(); return; }  // the drop, not a tap
       if (this._arr) {  // wiggling: the eye hides, Done or a tap beside the blocks ends - nothing else is pressed
@@ -1269,6 +1337,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "vclean") this._call("vacuum", "clean_area", { entity_id: id, cleaning_area_id: [el.dataset.area] });
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
+      else if (a === "lock") this._call("lock", "lock", { entity_id: id.split(",") });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
       else if (a === "mood") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
@@ -1350,6 +1419,7 @@ class DashPilotCard extends HTMLElement {
     this.shadowRoot.addEventListener("pointerup", drop); this.shadowRoot.addEventListener("pointercancel", drop);
     // the clock moves even when nothing else changes
     this._tick = setInterval(() => { if (this.isConnected) { this._sig = null; this._render(); } }, 30000);
+    setTimeout(() => this._idleArm(), 1000);
   }
 }
 
@@ -1498,6 +1568,36 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .gpw .emb{margin-top:0}
 .emb,.ep{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--dp-radius,26px)}
 .emb>*,.ep>*{display:block;height:max-content}
+/* right now: chips for this time of day */
+.nows{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 14px}
+.nc{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;--mdc-icon-size:17px}
+.nc[disabled]{cursor:default;opacity:.9}.nc ha-icon{color:var(--dp-accent,#7dffcf)}
+.d-paper .nc{background:#fff;border:2px solid #000}.d-paper .nc ha-icon{color:#000}
+/* the real weather on the sky */
+.wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.wx-rain .wxfx,.wx-storm .wxfx{background-image:repeating-linear-gradient(105deg,transparent 0 22px,rgba(190,220,255,.22) 22px 23px,transparent 23px 47px);background-size:100% 160px;animation:rain .55s linear infinite;
+  -webkit-mask-image:linear-gradient(#000,transparent 70%);mask-image:linear-gradient(#000,transparent 70%)}
+@keyframes rain{to{background-position:-40px 160px}}
+.wx-snow .wxfx{background-image:radial-gradient(circle,rgba(255,255,255,.85) 0 1.6px,transparent 2.2px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.1px,transparent 1.6px);
+  background-size:120px 140px,80px 90px;animation:snow 14s linear infinite;-webkit-mask-image:linear-gradient(#000,transparent 75%);mask-image:linear-gradient(#000,transparent 75%)}
+@keyframes snow{to{background-position:30px 560px,-20px 360px}}
+.wx-storm .wxfx::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
+@keyframes flash{0%,93%,97%,100%{opacity:0}94%{opacity:.18}96%{opacity:.08}}
+.wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{filter:blur(48px) saturate(.55) brightness(.7)}
+.wx-fog .sky{filter:blur(60px) saturate(.35) brightness(.9)}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
+@media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
+/* Solnedgang: the sky's colour from where the real sun is */
+.d-sol.sun-day{background:linear-gradient(180deg,#8fc6ff 0px,#ffc59a 260px,#d97aa0 460px,#4a2456 680px,#1b0c18 950px)}
+.d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
+/* the wall screen */
+.dp{position:relative}
+.saver{position:relative;min-height:100vh;z-index:5;background:var(--bg,#05040b);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden}
+.saver .sky{opacity:.85}.saver.dim{filter:brightness(.35)}
+.sv{position:relative;padding:20px}.stime{font-size:min(22vw,190px);font-weight:200;letter-spacing:-.05em;line-height:.9}.stime small{font-size:.22em;margin-left:10px;opacity:.7}
+.sdate{font-size:clamp(14px,2vw,22px);letter-spacing:.24em;text-transform:uppercase;opacity:.7;margin-top:14px}
+.ssay{font-size:clamp(18px,2.6vw,30px);font-weight:300;max-width:900px;margin:34px auto 0;line-height:1.35}
+.ssay b{background:var(--hl);-webkit-background-clip:text;background-clip:text;color:transparent}
+.d-paper .saver{background:#fff;color:#000}
 /* arranging: wiggle like a phone's home screen; the held one lifts and follows the finger */
 .blk{position:relative}
 .arranging .blk>*:not(.beye){animation:wig .26s ease-in-out infinite alternate;pointer-events:none}

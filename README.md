@@ -34,6 +34,9 @@ One column on a phone. On a tablet, a computer or a wall screen the house is on 
 
 - **Builds itself** from your areas, floors and devices: lights, temperature, humidity, CO₂, presence, climate, media players, blinds and curtains, robot vacuums and machines are found in every room.
 - **One sentence about the house**: "Good afternoon. The dishwasher is done in 12 min and power is cheap 03:00–06:00."
+- **Follows the day**: weather and cheap power in the morning, Cosy or Film with one tap in the evening, open windows, unlocked doors and lights left on at night.
+- **The real weather on the sky**: rain, snow, clouds, fog and storms, and Sunset's colours follow the real sun.
+- **Wall screen**: on a tablet, after two quiet minutes, a calm clock with the sentence about the house, dimmed at night.
 - **People** with their photo or initial, home or away – choose who shows up.
 - **Floors** as tabs, with how many rooms have the lights on.
 - **Room pages**: brightness and colour temperature, moods, every lamp, heating with a target ring, blinds and curtains drawn as what they are (curtain, roller blind, venetian, vertical blinds, shutter), TV and music, machines and robot vacuums – "Vacuum the kitchen" when your robot knows the room.
