@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.17.2";
+const VERSION = "0.17.3";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -191,14 +191,14 @@ const TOKENS = {
     line: "rgba(255,255,255,.1)", field: "rgba(255,255,255,.08)", off: "rgba(255,255,255,.16)", accent: "#7dffcf", accent2: "#b59bff", onAccent: "#05040b",
     fill: "linear-gradient(90deg,#2bd6a2,#7dffcf)", glow: "0 0 16px rgba(125,255,207,.45)", radius: "26px",
     base: "linear-gradient(165deg,rgba(22,18,40,.94),rgba(10,8,20,.94))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(107,77,255,.25),transparent 62%)" },
-  dybhav: { card: "rgba(40,120,180,.09)", panel: "rgba(3,20,36,.94)", bg: "#010812", fg: "#e8f7ff", muted: "rgba(232,247,255,.7)", faint: "rgba(232,247,255,.5)",
+  dybhav: { card: "rgba(60,170,230,.10)", panel: "rgba(6,40,70,.55)", bg: "#010812", fg: "#e8f7ff", muted: "rgba(232,247,255,.7)", faint: "rgba(232,247,255,.5)",
     line: "rgba(90,200,255,.16)", field: "rgba(90,200,255,.1)", off: "rgba(255,255,255,.14)", accent: "#4ff2ff", accent2: "#7d8bff", onAccent: "#01121f",
     fill: "linear-gradient(90deg,#0a6aa8,#4ff2ff)", glow: "0 0 18px rgba(79,242,255,.5)", radius: "34px",
-    base: "radial-gradient(130% 90% at 50% 0%,rgba(10,58,99,.95),rgba(1,10,20,.96))", corner: "radial-gradient(80% 60% at 20% 110%,rgba(79,242,255,.18),transparent 62%)" },
-  sol: { card: "rgba(255,200,160,.08)", panel: "rgba(36,17,26,.94)", bg: "#1a0b12", fg: "#fff3ea", muted: "rgba(255,243,234,.72)", faint: "rgba(255,243,234,.5)",
+    base: "linear-gradient(165deg,rgba(60,170,230,.16),rgba(10,40,80,.32))", corner: "radial-gradient(80% 60% at 20% 110%,rgba(79,242,255,.16),transparent 62%)" },
+  sol: { card: "rgba(255,220,200,.10)", panel: "rgba(60,22,48,.55)", bg: "#1a0b12", fg: "#fff3ea", muted: "rgba(255,243,234,.72)", faint: "rgba(255,243,234,.5)",
     line: "rgba(255,190,150,.18)", field: "rgba(255,200,160,.1)", off: "rgba(255,255,255,.16)", accent: "#ffb35c", accent2: "#ff6f91", onAccent: "#2a0f18",
     fill: "linear-gradient(90deg,#ff6f91,#ffd36b)", glow: "0 0 16px rgba(255,140,90,.5)", radius: "6px",
-    base: "linear-gradient(180deg,rgba(60,24,46,.94),rgba(26,11,18,.96))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(255,111,145,.22),transparent 62%)" },
+    base: "linear-gradient(180deg,rgba(255,225,205,.14),rgba(90,30,70,.28))", corner: "radial-gradient(120% 70% at 100% 108%,rgba(255,111,145,.18),transparent 62%)" },
   paper: { card: "#fff", panel: "#fff", bg: "#fff", fg: "#000", muted: "#333", faint: "#555", line: "#000", field: "#fff", off: "#ddd", accent: "#000", accent2: "#000",
     onAccent: "#fff", fill: "#000", glow: "none", radius: "18px", base: "#fff", corner: "linear-gradient(#fff,#fff)" },
 };
@@ -1180,7 +1180,7 @@ ha-icon{--mdc-icon-size:21px}
 .emb{position:relative;margin-top:12px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
-.emb,.ep{backdrop-filter:blur(14px)}
+.emb,.ep{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--dp-radius,26px)}
 .emb>*,.ep>*{display:block;height:max-content}  /* an app card sized to its content, never stretched to the screen */
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
@@ -1293,6 +1293,7 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-paper .m.on,.d-paper .chips button.on,.d-paper .lv button.on{background:#000;color:#fff;box-shadow:none}
 .d-paper .ring{background:conic-gradient(#000 calc(var(--p)*1%),#ddd 0)}.d-paper .ring>div{background:#fff}
 .d-paper .top{border-bottom:4px solid #000;padding-bottom:10px}
+.d-paper{filter:grayscale(1) contrast(1.08)}  /* an e-paper screen shows black, white and grey - so does this design, app cards included */
 .d-paper .pipe{background:#fff!important;border:3px solid #000;box-shadow:none!important}.d-paper .pipe.hot{background:#000!important;color:#fff}
 .d-paper .cbar{background:#ddd}.d-paper .cbar i{background:#000!important}.d-paper .fanbtn{background:#fff;border:3px solid #000}.d-paper .fanbtn.on{background:#000;color:#fff}
 .d-paper .bar i,.d-paper .plan i{background:#000!important}.d-paper .saved{background:#fff;border:3px solid #000}.d-paper .saved b{color:#000}
