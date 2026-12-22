@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.24.0";
+const VERSION = "0.25.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -759,6 +759,26 @@ class DashPilotCard extends HTMLElement {
     const r = el.getBoundingClientRect();
     el.style.transform = `translate(${lp.cx - lp.gx - r.left}px,${lp.cy - lp.gy - r.top}px) scale(1.03)`;
   }
+  // Holidays, by themselves: snow and fairy lights in December, fireworks around midnight on New Year's Eve, spring
+  // petals at Easter - in each design's own way, behind nothing important; never on E-paper. Off: layout.festive false.
+  _festive(d = new Date()) {
+    if (this._c.festive_force) return this._c.festive_force;
+    if (this._c.design === "paper" || this._c.layout?.festive === false) return null;
+    const m = d.getMonth() + 1, day = d.getDate(), hr = d.getHours();
+    if ((m === 12 && day === 31 && hr >= 23) || (m === 1 && day === 1 && hr < 1)) return "newyear";
+    if (m === 12 && day <= 26) return "xmas";
+    const y = d.getFullYear(), a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+      g = Math.floor((b - f + 1) / 3), hh = (19 * a + b - dd - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - hh - k) % 7,
+      mm = Math.floor((a + 11 * hh + 22 * l) / 451), em = Math.floor((hh + l - 7 * mm + 114) / 31), ed = ((hh + l - 7 * mm + 114) % 31) + 1;
+    const easter = new Date(y, em - 1, ed), diff = (new Date(y, m - 1, day) - easter) / 86400000;
+    if (diff >= -3 && diff <= 1) return "easter";
+    return null;
+  }
+  _festHtml() {
+    const f = this._festive(); if (!f) return "";
+    if (f === "newyear") return `<div class="fest fest-newyear">${[0, 1, 2, 3, 4, 5].map((i) => `<i style="--x:${[18, 72, 45, 85, 30, 60][i]}%;--y:${[70, 40, 110, 60, 130, 90][i]}px;--d:${i * 0.7}s;--c:${["#ffd34d", "#ff5c8a", "#7dffcf", "#b59bff", "#ff9a5a", "#5ac8fa"][i]}"></i>`).join("")}</div>`;
+    return `<div class="fest fest-${f}"></div>`;
+  }
   // A tablet on the wall: after two quiet minutes on the home page a calm screen - the clock, the sentence, the sky -
   // dimmed at night; a touch wakes it. Only on a wide screen (a phone sleeps by itself).
   _saver() {
@@ -1290,7 +1310,7 @@ class DashPilotCard extends HTMLElement {
     const sun = this._st("sun.sun"), el = num(sun?.attributes?.elevation);
     const sky = el == null ? "" : el > 18 ? "sun-day" : el > -6 ? "sun-low" : "sun-night";
     const wx = wxKind(this._weather()?.cond);
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx"></div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}</div>`;
+    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx"></div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -1638,6 +1658,35 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 /* Horisont: the sky's colour from where the real sun is */
 .d-sol.sun-day{background:linear-gradient(180deg,#8fc6ff 0px,#ffc59a 260px,#d97aa0 460px,#4a2456 680px,#1b0c18 950px)}
 .d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
+/* holidays: on top of everything but never in the way - nothing can be pressed on them */
+.fest{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.fest-xmas::before{content:"";position:absolute;inset:0;opacity:.75;animation:fsnow 22s linear infinite;
+  background-image:radial-gradient(circle,rgba(255,255,255,.95) 0 1.6px,transparent 2.3px),radial-gradient(circle,rgba(255,255,255,.65) 0 1.1px,transparent 1.7px),radial-gradient(circle,rgba(255,255,255,.45) 0 .8px,transparent 1.3px);
+  background-size:130px 150px,83px 97px,57px 61px;background-position:10px 0,40px 30px,20px 50px}
+@keyframes fsnow{to{background-position:60px 600px,10px 388px,50px 244px}}
+.d-nordlys .fest-xmas::before{background-image:radial-gradient(circle,rgba(255,255,255,.95) 0 1.6px,transparent 2.3px),radial-gradient(circle,rgba(125,255,207,.8) 0 1.2px,transparent 1.8px),radial-gradient(circle,rgba(181,155,255,.75) 0 1px,transparent 1.6px)}
+.d-dybhav .fest-xmas::before{animation-name:fbub;animation-duration:26s;opacity:.6;
+  background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px);
+  background-size:160px 190px,110px 140px,70px 80px}
+@keyframes fbub{to{background-position:30px -760px,70px -560px,40px -320px}}
+.fest-xmas::after{content:"";position:absolute;left:0;right:0;top:0;height:34px;animation:twinkle 1.8s ease-in-out infinite alternate;
+  background:radial-gradient(circle at 50% 75%,#ff4d4d 0 4px,rgba(255,77,77,.35) 6px,transparent 9px) 0 0/54px 34px,
+    radial-gradient(circle at 50% 75%,#ffd34d 0 4px,rgba(255,211,77,.35) 6px,transparent 9px) 18px 0/54px 34px,
+    radial-gradient(circle at 50% 75%,#4dff9a 0 4px,rgba(77,255,154,.35) 6px,transparent 9px) 36px 0/54px 34px,
+    linear-gradient(180deg,transparent 18px,rgba(255,255,255,.25) 18px 19px,transparent 19px)}
+@keyframes twinkle{from{opacity:.55;filter:brightness(.8)}to{opacity:1;filter:brightness(1.25)}}
+.d-sol .fest-xmas::after{background:radial-gradient(circle at 50% 75%,#ffcf7a 0 4px,rgba(255,207,122,.4) 6px,transparent 9px) 0 0/40px 34px,
+    radial-gradient(circle at 50% 75%,#fff0c0 0 3.5px,rgba(255,240,192,.4) 6px,transparent 9px) 20px 0/40px 34px,
+    linear-gradient(180deg,transparent 18px,rgba(255,240,220,.35) 18px 19px,transparent 19px)}
+.fest-easter::before{content:"";position:absolute;inset:0;opacity:.7;animation:fsnow 30s linear infinite;
+  background-image:radial-gradient(ellipse 4px 2.4px,rgba(255,170,200,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(255,230,120,.9) 60%,transparent 70%),radial-gradient(ellipse 3px 2px,rgba(170,240,170,.8) 60%,transparent 70%);
+  background-size:150px 170px,110px 120px,90px 100px}
+.fest-newyear i{position:absolute;left:var(--x);top:var(--y);width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,transparent 30%,var(--c) 31% 33%,transparent 34%),repeating-conic-gradient(var(--c) 0 3deg,transparent 3deg 18deg);
+  -webkit-mask-image:radial-gradient(circle,transparent 25%,#000 40%,transparent 70%);mask-image:radial-gradient(circle,transparent 25%,#000 40%,transparent 70%);
+  animation:burst 4.2s ease-out infinite;animation-delay:var(--d)}
+@keyframes burst{0%{transform:scale(.1);opacity:0}10%{opacity:1}70%{opacity:.6}100%{transform:scale(1.15);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fest::before,.fest::after,.fest i{animation:none!important}}
 /* the wall screen */
 .dp{position:relative}
 .saver{position:relative;min-height:100vh;z-index:5;background:var(--bg,#05040b);display:grid;place-items:center;text-align:center;cursor:pointer;overflow:hidden}

@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.25.0 – 2026-12-22
+- Holidays, by themselves: snow and fairy lights in December, fireworks in the sky around midnight on New Year's Eve and spring petals at Easter - in each design's own way (glittering aurora snow, rising Christmas bubbles in Deep Sea, warm lights in Horizon), never on E-paper
+
 ## 0.24.0 – 2026-12-22
 - Aurora looks like a real aurora: soft wavy curtains whose light follows the wave, bright green at the lower edge fading to violet, uneven rays rising from it and slowly changing shape, with stars behind at night - faint by day
 - Horizon: the clock stands on the horizon at every screen width, the weather sits under it beside the date, and the microphone is in the top left corner
