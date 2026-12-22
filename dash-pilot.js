@@ -789,6 +789,14 @@ class DashPilotCard extends HTMLElement {
     const f = this._festive(); if (!f) return "";
     if (f === "newyear") return `<div class="fest fest-newyear" data-keep data-key="fest-newyear">${[0, 1, 2, 3, 4, 5].map((i) => `<i style="--x:${[18, 72, 45, 85, 30, 60][i]}%;--y:${[70, 40, 110, 60, 130, 90][i]}px;--d:${i * 0.7}s;--c:${["#ffd34d", "#ff5c8a", "#7dffcf", "#b59bff", "#ff9a5a", "#5ac8fa"][i]}"></i>`).join("")}</div>`;
     if (f === "halloween") return `<div class="fest fest-halloween" data-keep data-key="fest-halloween"><svg class="bat" viewBox="0 0 64 24"><path fill="#0b0710" d="M32 8c-2-4-5-5-7-3-3-4-9-5-13-2 3 0 5 2 5 4-4-2-10-1-14 3 5-1 9 1 11 4 2-2 5-2 7 0 2-1 4 0 5 2 1-2 3-3 6-3s5 1 6 3c1-2 3-3 5-2 2-2 5-2 7 0 2-3 6-5 11-4-4-4-10-5-14-3 0-2 2-4 5-4-4-3-10-2-13 2-2-2-5-1-7 3z"/></svg></div>`;
+    if (f === "xmas" && this._c.design !== "dybhav") {
+      // each star its own place, pace and moment, so they twinkle one by one like real stars (a fixed pattern: the same
+      // sky every time, no jumping on a redraw)
+      let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      const cols = ["#ff5a5a", "#4fdc8a", "#ffd166", "#ffd166", "#ffffff"];
+      const stars = Array.from({ length: 46 }, () => `<i style="--x:${(rnd() * 100).toFixed(1)}%;--y:${(rnd() * 460).toFixed(0)}px;--d:-${(rnd() * 9).toFixed(1)}s;--t:${(4 + rnd() * 6).toFixed(1)}s;--c:${cols[Math.floor(rnd() * cols.length)]};--s:${(1 + rnd() * 1.2).toFixed(1)}px"></i>`).join("");
+      return `<div class="fest fest-xmas stars" data-keep data-key="fest-xmas-stars">${stars}</div>`;
+    }
     return `<div class="fest fest-${f}" data-keep data-key="fest-${f}"></div>`;  // kept between redraws: its animation runs on
   }
   // A tablet on the wall: after two quiet minutes on the home page a calm screen - the clock, the sentence, the sky -
@@ -1674,23 +1682,19 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .fest{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}.dp>.wrap{z-index:1}  /* behind the text and the cards */
 /* Christmas: golden glints that light up and fade on the sky like stars - they don't fall, so they never fight the real
    weather (real snow comes from the weather) */
-.fest-xmas::before,.fest-xmas::after{content:"";position:absolute;left:0;right:0;top:0;height:520px;
-  -webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent);
-  background-image:radial-gradient(circle,#fff 0 .6px,rgba(255,70,70,.8) 1px,transparent 1.9px),radial-gradient(circle,#fff 0 .6px,rgba(70,220,120,.8) 1px,transparent 1.9px),
-    radial-gradient(circle,#fff 0 .7px,rgba(255,205,90,.85) 1.1px,transparent 2.1px);
-  background-size:113px 97px,89px 127px,79px 71px;background-position:17px 9px,41px 33px,5px 27px;animation:glint 2.6s ease-in-out infinite alternate}
-.fest-xmas::after{background-size:137px 119px,97px 83px,151px 107px;background-position:61px 43px,9px 12px,88px 66px;animation-delay:-1.3s;animation-duration:3.3s}
+.fest-xmas.stars i{position:absolute;left:var(--x);top:var(--y);width:var(--s);height:var(--s);border-radius:50%;background:#fff;
+  box-shadow:0 0 3px 1px var(--c);opacity:0;animation:tw var(--t) ease-in-out infinite;animation-delay:var(--d)}
+@keyframes tw{0%,100%{opacity:0}45%{opacity:.55}55%{opacity:.4}}
 @keyframes glint{0%{opacity:.1}55%{opacity:1}100%{opacity:.25}}
-.d-dybhav .fest-xmas::before{animation-name:fbub;animation-duration:26s;opacity:.6;
+.d-dybhav .fest-xmas::before{content:"";position:absolute;inset:0;animation-name:fbub;animation-duration:70s;animation-timing-function:linear;animation-iteration-count:infinite;opacity:.6;
   background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px);
   background-size:160px 190px,110px 140px,70px 80px}
 @keyframes fbub{to{background-position:30px -760px,70px -560px,40px -320px}}
 .d-dybhav .fest-xmas::before{top:0;height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}.d-dybhav .fest-xmas::after{display:none}
 /* through the day: faint by day, more at dusk, all at night - Christmas turns to a few golden glints by day */
-.sun-day .fest-xmas::before,.sun-day .fest-xmas::after{opacity:.35!important;animation:none;
-  background-image:radial-gradient(circle,#fff 0 .6px,rgba(255,215,120,.8) 1px,transparent 1.9px)}
-.sun-day .fest-xmas::after{display:none}.sun-low .fest{opacity:.75}
-.d-dybhav.sun-day .fest,.d-dybhav.sun-low .fest{opacity:1}.d-dybhav.sun-day .fest-xmas::before{opacity:.6!important;animation:fbub 26s linear infinite;
+.sun-day .fest-xmas.stars i{--c:#ffd166}.sun-day .fest-xmas.stars i:nth-child(3n),.sun-day .fest-xmas.stars i:nth-child(3n+1){display:none}
+.sun-day .fest-xmas.stars{opacity:.6}.sun-low .fest{opacity:.75}
+.d-dybhav.sun-day .fest,.d-dybhav.sun-low .fest{opacity:1}.d-dybhav.sun-day .fest-xmas::before{opacity:.6!important;animation:fbub 70s linear infinite;
   background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px)}
 .sun-night .fest-easter{opacity:.5}
 /* Sankt Hans: sparks from the bonfire rising and flickering */
