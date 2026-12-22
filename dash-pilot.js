@@ -503,7 +503,7 @@ class DashPilotCard extends HTMLElement {
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
     return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
-      <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}</div></div>
+      <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}${this._c.design === "sol" && !title && w ? `<span class="dwx"><ha-icon icon="${WXI[w.cond] || "mdi:weather-partly-cloudy"}"></ha-icon>${w.t != null ? Math.round(w.t) + "° " : ""}${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}</span>` : ""}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) && this._c.design !== "sol" ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>
       ${!title && this._pipeFor(null) && this._c.design === "sol" ? `<button class="mic hmic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}`;
@@ -1748,7 +1748,8 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 .d-sol .sky{display:none}
 .d-sol .sunarc{position:absolute;left:0;right:0;top:0;width:100%;max-width:760px;margin:0 auto;pointer-events:none}
 .d-sol .home .top{margin-top:calc(min(100cqw,760px) * .4872 - 94px);justify-content:center;text-align:center}  /* the clock stands on the horizon at any width */.d-sol .home .top>div:first-child{width:100%}
-.d-sol .home .wx{position:absolute;right:0;top:-92px;margin:0}
+.d-sol .home .wx{display:none}  /* the weather goes under the horizon, beside the date - the sky is the sun's */
+.d-sol .dwx{display:block;white-space:nowrap;margin-top:6px;letter-spacing:.12em;opacity:.85}.d-sol .dwx ha-icon{--mdc-icon-size:15px;vertical-align:-2px;margin-right:4px}
 /* the microphone in the top left corner - the sun's arc never goes there, and it can't reach into the clock */
 .d-sol .hmic{position:absolute;left:18px;top:20px;margin:0;width:46px;height:46px;z-index:2}
 @container (min-width:900px){.d-sol .home .hl .hmic{left:0;top:0}.d-sol .home .top{margin-top:114px}}
