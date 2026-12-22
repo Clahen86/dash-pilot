@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.13.0";
+const VERSION = "0.14.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -48,7 +48,11 @@ const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "A
 const VSTATE = { cleaning: ["Gør rent", "Cleaning", "#30d158"], docked: ["I dock", "Docked", "#64d2ff"], returning: ["Kører hjem", "Returning", "#ff9f0a"],
   paused: ["Pause", "Paused", "#ffd60a"], idle: ["Klar", "Ready", "#64d2ff"], error: ["Fejl", "Error", "#ff453a"] };
 const FAN = { quiet: ["Stille", "Quiet"], balanced: ["Normal", "Normal"], turbo: ["Turbo", "Turbo"], max: ["Max", "Max"] };
-const CMODE = { vacuum: ["Støvsug", "Vacuum", "mdi:robot-vacuum"], mop: ["Mop", "Mop", "mdi:water"], vac_and_mop: ["Begge", "Both", "mdi:robot-vacuum-variant"], vac_then_mop: ["Først støvsug", "Vacuum first", "mdi:numeric-1-circle"] };
+// cleaning modes as Roborock, Ecovacs and Dreame name them
+const CMODE = { vacuum: ["Støvsug", "Vacuum", "mdi:robot-vacuum"], sweeping: ["Støvsug", "Vacuum", "mdi:robot-vacuum"],
+  mop: ["Mop", "Mop", "mdi:water"], mopping: ["Mop", "Mop", "mdi:water"],
+  vac_and_mop: ["Begge", "Both", "mdi:robot-vacuum-variant"], vacuum_and_mop: ["Begge", "Both", "mdi:robot-vacuum-variant"], sweeping_and_mopping: ["Begge", "Both", "mdi:robot-vacuum-variant"],
+  vac_then_mop: ["Først støvsug", "Vacuum first", "mdi:numeric-1-circle"], mop_after_vacuum: ["Først støvsug", "Vacuum first", "mdi:numeric-1-circle"], mopping_after_sweeping: ["Først støvsug", "Vacuum first", "mdi:numeric-1-circle"] };
 const MOOD = {
   cosy: { da: "Hygge", en: "Cosy", c: "#ffb35c" }, film: { da: "Film", en: "Film", c: "#7c6cf0" }, dinner: { da: "Middag", en: "Dinner", c: "#f4a259" },
   christmas: { da: "Jul", en: "Christmas", c: "#e5484d" }, bright: { da: "Klar", en: "Bright", c: "#fff2c6" }, night: { da: "Nat", en: "Night", c: "#5c7cfa" },
@@ -545,7 +549,7 @@ class DashPilotCard extends HTMLElement {
     const ms = P.mode ? this._st(P.mode) : null, fan = s.attributes.fan_speed;
     const sel = [...(this._vsel?.[v] || [])];
     const main = s.state === "cleaning" ? `<button data-act="vac" data-s="pause" data-id="${esc(v)}"><ha-icon icon="mdi:pause"></ha-icon>${t.pause}</button>`
-      : sel.length ? `<button class="go" data-act="vseg" data-id="${esc(v)}"><ha-icon icon="mdi:play"></ha-icon>${sel.length === 1 ? esc((this._vrooms?.[v] || {})[sel[0]] || "1") : sel.length + (da ? " rum" : " rooms")}</button>`
+      : sel.length ? `<button class="go" data-act="vseg" data-id="${esc(v)}"><ha-icon icon="mdi:play"></ha-icon>${sel.length === 1 ? esc(this._h.areas?.[sel[0]]?.name || (this._vrooms?.[v] || {})[sel[0]] || "1") : sel.length + (da ? " rum" : " rooms")}</button>`
       : `<button class="${run ? "" : "go"}" data-act="vac" data-s="start" data-id="${esc(v)}"><ha-icon icon="mdi:play"></ha-icon>${da ? "Hele huset" : "Whole house"}</button>`;
     return `<div class="vc card" style="--vcol:${col}"><div class="vh"><div class="bot ${run ? "run" : P.charging ? "charge" : ""}"><div class="ring"></div><div class="body"><div class="eye"></div><div class="lid"></div></div></div>
       <div class="vt"><b>${esc(s.attributes.friendly_name || v)}</b><small><span class="stt">${esc(stxt)}</span>${P.charging && s.state === "docked" ? (da ? " · lader" : " · charging") : ""}${P.room ? ` · ${esc(P.room)}` : ""}</small></div>
@@ -586,7 +590,21 @@ class DashPilotCard extends HTMLElement {
     return m?.url || "";
   }
   // Roborock: the rooms of its map, to clean one or a few
+  _vacAreasOf(v) {
+    this._loadCovOpts(this._home.rooms.flatMap((x) => x.covers));
+    const s = this._st(v);
+    if (!((s?.attributes?.supported_features || 0) & 16384)) return [];  // CLEAN_AREA
+    return (DashPilotCard._vacAreas?.[v] || []).filter((a) => this._h.areas?.[a]);
+  }
   _vRooms(v) {
+    this._vrooms = this._vrooms || {}; this._vsel = this._vsel || {};
+    // HA's own rooms for the robot (any brand that supports cleaning an area)
+    const ha = this._vacAreasOf(v);
+    if (ha.length) {
+      const sel = this._vsel?.[v] || new Set(), da = lang(this._h) === "da";
+      return `<div class="rlbl"><span>${da ? "Vælg rum" : "Pick rooms"}</span>${sel.size ? `<button class="lnk2" data-act="vsegclear" data-id="${esc(v)}">${da ? "Ryd" : "Clear"}</button>` : ""}</div>
+        <div class="vrooms">${ha.map((a) => `<button class="rm ${sel.has(a) ? "on" : ""}" data-act="vsegpick" data-id="${esc(v)}" data-seg="${esc(a)}">${esc(this._h.areas[a].name)}</button>`).join("")}</div>`;
+    }
     this._vrooms = this._vrooms || {}; this._vsel = this._vsel || {};
     if ((this._h.entities?.[v]?.platform || "") !== "roborock") return "";
     if (!(v in this._vrooms)) {
@@ -668,6 +686,8 @@ class DashPilotCard extends HTMLElement {
     if (r.machines.length && customElements.get("appliance-watch-card"))
       html += `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw:${esc(r.id)}" data-entities="${esc(r.machines.join(","))}" style="${tokenStyle(this._c.design)}"></div>`;
     for (const v of r.vacuums) html += this._vacBlock(v);
+    const others = (this._home.vacuums || []).filter((v) => !r.vacuums.includes(v) && this._vacAreasOf(v).includes(r.id));
+    if (others.length) { const da = lang(h) === "da"; html += `<div class="card vclean"><h3>${da ? "Støvsug" : "Vacuum"}</h3><div class="vbtn one">${others.map((v) => `<button class="go" data-act="vclean" data-id="${esc(v)}" data-area="${esc(r.id)}"><ha-icon icon="mdi:robot-vacuum"></ha-icon>${da ? "Støvsug" : "Vacuum"} ${esc(r.name)} · ${esc(this._st(v)?.attributes?.friendly_name || v)}</button>`).join("")}</div></div>`; }
     return html + `</div>`;
   }
   // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
@@ -718,10 +738,14 @@ class DashPilotCard extends HTMLElement {
       ${art}<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><line x1="${x0 + w / 2}" y1="${y0}" x2="${x0 + w / 2}" y2="${y0 + h}" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/></svg>`;
   }
   _loadCovOpts(ids) {
-    if (DashPilotCard._covLoading || !this._h.callWS || !ids.length) return;
+    if (DashPilotCard._covLoading || !this._h.callWS) return;
     DashPilotCard._covLoading = true;
+    ids = [...new Set([...ids, ...(this._home.vacuums || [])])];
+    if (!ids.length) return;
     this._h.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids }).then((res) => {
       DashPilotCard._covOpts = Object.fromEntries(Object.entries(res || {}).map(([id, e]) => [id, e?.options?.dash_pilot || {}]));
+      // the robots' rooms: HA's own "map vacuum segments to areas" (vacuum.clean_area, HA 2026.3+)
+      DashPilotCard._vacAreas = Object.fromEntries(Object.entries(res || {}).map(([id, e]) => [id, Object.keys(e?.options?.vacuum?.area_mapping || {})]));
       DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
     }).catch(() => { DashPilotCard._covOpts = {}; });
   }
@@ -778,7 +802,15 @@ class DashPilotCard extends HTMLElement {
       else if (a === "vsel") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "vsegpick") { const set = (this._vsel[id] = this._vsel[id] || new Set()); set.has(el.dataset.seg) ? set.delete(el.dataset.seg) : set.add(el.dataset.seg); this._sig = null; this._render(); }
       else if (a === "vsegclear") { this._vsel[id] = new Set(); this._sig = null; this._render(); }
-      else if (a === "vseg") { const ids = [...(this._vsel[id] || [])].map(Number); if (ids.length) { this._call("vacuum", "send_command", { entity_id: id, command: "app_segment_clean", params: [{ segments: ids, repeat: 1 }] }); this._vsel[id] = new Set(); this._sig = null; this._render(); } }
+      else if (a === "vseg") {
+        const ids = [...(this._vsel[id] || [])];
+        if (ids.length) {
+          if (this._vacAreasOf(id).length) this._call("vacuum", "clean_area", { entity_id: id, cleaning_area_id: ids });  // HA's own, any brand
+          else this._call("vacuum", "send_command", { entity_id: id, command: "app_segment_clean", params: [{ segments: ids.map(Number), repeat: 1 }] });
+          this._vsel[id] = new Set(); this._sig = null; this._render();
+        }
+      }
+      else if (a === "vclean") this._call("vacuum", "clean_area", { entity_id: id, cleaning_area_id: [el.dataset.area] });
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -904,6 +936,7 @@ ha-icon{--mdc-icon-size:21px}
 .vbtn{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:12px}
 .vbtn button{height:44px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);font-size:14px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;text-align:center}
 .vbtn button.go{background:linear-gradient(135deg,#30d158,#0a84ff);border:0;box-shadow:0 0 20px -4px rgba(48,209,88,.8)}
+.vbtn.one{grid-template-columns:1fr}
 .warn{margin-top:10px;padding:8px 11px;border-radius:12px;background:rgba(255,159,10,.14);border:1px solid rgba(255,159,10,.35);color:#ffc46b;font-size:12.5px;display:flex;gap:7px;align-items:center;--mdc-icon-size:16px}
 .kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
 .cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}
