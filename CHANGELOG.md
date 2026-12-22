@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.22.0 – 2026-12-22
+- Move things like on a phone: hold a finger on a room on the home page, or on anything in a room (light, heating, TV, blinds, machines, your own cards), and everything wiggles. Drag it where you want it, and the page scrolls by itself near the top and bottom. Let go and it's saved for the whole family. The eye in the corner hides it, and Done (or a tap beside) stops the wiggling. Admins only
+
 ## 0.21.0 – 2026-12-22
 - Phone, tablet, computer and TV: on a wide screen the home page puts the house on the left and the rooms on the right, the other pages show their cards in two columns, and on a TV everything is bigger with a clear focus for the remote's arrow keys
 - Hover on rooms and cards with a mouse

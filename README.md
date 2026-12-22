@@ -39,6 +39,7 @@ One column on a phone. On a tablet, a computer or a wall screen the house is on 
 - **Room pages**: brightness and colour temperature, moods, every lamp, heating with a target ring, blinds and curtains drawn as what they are (curtain, roller blind, venetian, vertical blinds, shutter), TV and music, machines and robot vacuums – "Vacuum the kitchen" when your robot knows the room.
 - **Pages that only appear when they make sense**: Energy, Light, Heating, Machines and Food.
 - **Voice**: tap the microphone and talk to Assist. Dash Pilot tells Assist which room you are in, so "turn off the light" means this room.
+- **Move things like on a phone**: hold a finger on a room or on anything in a room, everything wiggles, drag it where you want it and let go. The eye hides it.
 - **Edit mode** on the dashboard itself (admins only): drag rooms into order, hide rooms, give them a colour, icon or name, choose the people and pick the design. Saved in the dashboard, so the whole family sees the same.
 - **Your language**: English and Danish, numbers, dates and the 12/24-hour clock follow your Home Assistant settings.
 
