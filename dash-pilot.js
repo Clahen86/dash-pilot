@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.11.0";
+const VERSION = "0.11.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", kinds: { curtain: "Gardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +39,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", kinds: { curtain: "Curtain", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
@@ -560,7 +560,10 @@ class DashPilotCard extends HTMLElement {
   }
   // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
   _coverKind(c) {
+    const own = DashPilotCard._covOpts?.[c]?.kind;  // our own choice (HA has no kind for vertical blinds)
+    if (own) return own;
     const s = this._st(c), d = s?.attributes?.device_class, n = fold(`${c} ${s?.attributes?.friendly_name || ""}`);
+    if (/lamelgardin|vertical|vertikal|lamellenvorhang/.test(n)) return "vertical";
     if (d === "curtain") return "curtain";
     if (d === "shutter") return "shutter";
     if (d === "shade") return "roller";
@@ -575,7 +578,12 @@ class DashPilotCard extends HTMLElement {
     const cover = Math.max(0, Math.min(100, 100 - (pos ?? 0))) / 100;  // how much of the window is covered
     const W = 120, H = 86, x0 = 8, y0 = 8, w = W - 16, h = H - 16, sun = this._st("sun.sun")?.state === "above_horizon";
     let art = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="url(#sky)"/>`;
-    if (kind === "curtain") {
+    if (kind === "vertical") {
+      // vertical slats: they gather at the side when open, and turn (tilt 100 = open, edge on)
+      const n = 12, gap = w / n, shown = Math.max(1, Math.round(n * Math.max(.15, cover))), turn = tilt == null ? .55 : 1 - tilt / 100;
+      for (let i = 0; i < shown; i++) { const sw = Math.max(1.2, gap * .9 * turn + .8); art += `<rect x="${x0 + i * (cover < .15 ? 2.2 : gap) + (gap - sw) / 2}" y="${y0}" width="${sw}" height="${h}" rx="1" fill="var(--c)" opacity=".9"/>`; }
+      art += `<rect x="${x0}" y="${y0 - 2}" width="${w}" height="3" rx="1.5" fill="rgba(255,255,255,.75)"/>`;
+    } else if (kind === "curtain") {
       const half = (w / 2) * Math.max(.12, cover);
       for (const [x, dir] of [[x0, 1], [x0 + w - half, -1]]) {
         art += `<rect x="${x}" y="${y0}" width="${half}" height="${h}" fill="var(--c)" opacity=".85"/>`;
@@ -595,13 +603,22 @@ class DashPilotCard extends HTMLElement {
     return `<svg class="win" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sun ? "#7fc8ff" : "#1b2350"}"/><stop offset="1" stop-color="${sun ? "#dff1ff" : "#3a2f6b"}"/></linearGradient></defs>
       ${art}<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><line x1="${x0 + w / 2}" y1="${y0}" x2="${x0 + w / 2}" y2="${y0 + h}" stroke="rgba(255,255,255,.35)" stroke-width="1.5"/></svg>`;
   }
+  _loadCovOpts(ids) {
+    if (DashPilotCard._covLoading || !this._h.callWS || !ids.length) return;
+    DashPilotCard._covLoading = true;
+    this._h.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids }).then((res) => {
+      DashPilotCard._covOpts = Object.fromEntries(Object.entries(res || {}).map(([id, e]) => [id, e?.options?.dash_pilot || {}]));
+      DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
+    }).catch(() => { DashPilotCard._covOpts = {}; });
+  }
   _coverBlock(c, r) {
+    this._loadCovOpts(this._home.rooms.flatMap((x) => x.covers));
     const t = this.t, s = this._st(c); if (!s) return "";
     const a = s.attributes, f = a.supported_features || 0, kind = this._coverKind(c);
     const pos = num(a.current_position) ?? (s.state === "open" ? 100 : s.state === "closed" ? 0 : null);
     const tilt = num(a.current_tilt_position), canPos = (f & 4) !== 0, canTilt = (f & 128) !== 0;
     const pick = this._kindOpen === c;
-    return `<div class="card cov" style="--c:${({ curtain: "#c9a27e", roller: "#d8d2c8", venetian: "#e6e1d8", shutter: "#8d97a8" })[kind]}">
+    return `<div class="card cov" style="--c:${({ curtain: "#c9a27e", vertical: "#ece6da", roller: "#d8d2c8", venetian: "#e6e1d8", shutter: "#8d97a8" })[kind]}">
       <h3>${esc(this._short(a.friendly_name || c, r.name))}<button class="kind" data-act="kind" data-id="${esc(c)}">${esc(t.kinds[kind])} ▾</button></h3>
       ${pick ? `<div class="chips"><span class="ask">${esc(t.kindAsk)}</span>${Object.keys(t.kinds).map((k) => `<button class="${k === kind ? "on" : ""}" data-act="setkind" data-id="${esc(c)}" data-k="${k}">${esc(t.kinds[k])}</button>`).join("")}</div>` : ""}
       <div class="covrow">${this._coverArt(kind, pos, tilt)}
@@ -649,9 +666,12 @@ class DashPilotCard extends HTMLElement {
       else if (a === "cover") this._call("cover", el.dataset.s, { entity_id: id.split(",") });
       else if (a === "kind") { this._kindOpen = this._kindOpen === id ? null : id; this._sig = null; this._render(); }
       else if (a === "setkind") {
-        const dcOf = { curtain: "curtain", roller: "shade", venetian: "blind", shutter: "shutter" }[el.dataset.k];
+        const k = el.dataset.k, dcOf = { curtain: "curtain", vertical: "blind", roller: "shade", venetian: "blind", shutter: "shutter" }[k];
         this._kindOpen = null;
-        this._h.callWS({ type: "config/entity_registry/update", entity_id: id, device_class: dcOf }).catch(() => {});  // HA's own "show as"
+        // HA's own "show as" (device class), and our own kind for what HA has no word for (vertical blinds)
+        this._h.callWS({ type: "config/entity_registry/update", entity_id: id, device_class: dcOf }).catch(() => {});
+        this._h.callWS({ type: "config/entity_registry/update", entity_id: id, options_domain: "dash_pilot", options: k === "vertical" ? { kind: "vertical" } : {} }).catch(() => {});
+        DashPilotCard._covOpts = { ...(DashPilotCard._covOpts || {}), [id]: k === "vertical" ? { kind: "vertical" } : {} };
         this._sig = null; this._render();
       }
     });
