@@ -8,7 +8,7 @@ Newest first. Each version lists what changed since the one before.
 
 ## 0.26.0 – 2026-12-22
 - Today on the home page: the day's plans from your calendars (in the evening, tomorrow's), with a child's school day shown as its first lesson and when it ends, tagged with the child's name. Calendars that only describe days (holidays, week numbers, bin days) are left out
-- Bin day: "Rest & food waste tomorrow" from Affald.dk, Waste Collection Schedule and the like, gently pulsing the day before
+- Bin day: one short chip for the nearest pickup ("Tomorrow: Rest & food, Paper +1") from Affald.dk, Waste Collection Schedule and the like, gently pulsing the day before
 - Room shortcuts: the room's scripts to run and its plain switches (a plug, a relay) to turn on and off - never a device's own settings
 - Speakers and TVs: a volume slider and the source to pick
 - Small flags on rooms: water on the floor, a sensor's battery running low, and "Occupied" from a bathroom's in-use sensor

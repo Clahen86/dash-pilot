@@ -488,8 +488,15 @@ class DashPilotCard extends HTMLElement {
     // door locks - not a charger's authorisation or a child lock
     const unlocked = st.filter((x) => x.entity_id.startsWith("lock.") && x.state === "unlocked" && !/auth|charg|lader|keba|wallbox|easee|zaptec|evse|child|b[øo]rn/i.test(`${x.entity_id} ${x.attributes.friendly_name || ""}`));
     const lit = this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on");
-    for (const wz of this._waste().filter((x) => x.days <= 1 || (P === "morning" && x.days <= 2)))
-      out.push(chip("mdi:trash-can-outline", `${esc(wz.name)} ${wz.days <= 0 ? (dk ? "i dag" : "today") : wz.days === 1 ? (dk ? "i morgen" : "tomorrow") : (dk ? `om ${wz.days} dage` : `in ${wz.days} days`)}`, "", wz.days <= 1 ? 'data-soon="1"' : ""));
+    // bins: one chip for the nearest pickup day, short names ("Tekstilaffald" -> "Tekstil"), "+2" for more
+    const due = this._waste().filter((x) => x.days <= 1 || (P === "morning" && x.days <= 2));
+    if (due.length) {
+      const d0 = due[0].days, same = due.filter((x) => x.days === d0);
+      const short = (n) => n.replace(/\s*(affald|waste|bin|collection|m[üu]ll|afval|avfall)$/i, "").replace(/(affald|waste)$/i, "").replace(/^(.)/, (c) => c.toUpperCase()).trim() || n;
+      const when = d0 <= 0 ? (dk ? "I dag" : "Today") : d0 === 1 ? (dk ? "I morgen" : "Tomorrow") : (dk ? `Om ${d0} dage` : `In ${d0} days`);
+      const names = same.slice(0, 2).map((x) => esc(short(x.name))).join(", "), more = due.length - Math.min(2, same.length);
+      out.push(chip("mdi:trash-can-outline", `${when}: ${names}${more > 0 ? ` <em class="ncm">+${more}</em>` : ""}`, "", d0 <= 1 ? 'data-soon="1"' : ""));
+    }
     const bd = this._birthday(); if (bd) out.push(chip("mdi:cake-variant", `${dk ? "Tillykke" : "Happy birthday"} · ${esc(bd)}`));
     if (P === "morning" && w) out.push(chip(WXI[w.cond] || "mdi:weather-partly-cloudy", `${w.t != null ? Math.round(w.t) + "° · " : ""}${esc(ws && h.formatEntityState ? h.formatEntityState(ws) : w.cond)}`));
     if ((P === "morning" || P === "day") && this._cheap()) out.push(chip("mdi:lightning-bolt", `${dk ? "Billig strøm" : "Cheap power"} ${this._cheap().join("–")}`, "go", 'data-path="energi"'));
@@ -1753,7 +1760,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .agw{flex:none;font-size:11.5px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--dp-accent,#7dffcf) 18%,transparent);color:var(--dp-accent,#7dffcf)}
 .d-paper .agw{background:#000;color:#fff}
 /* bins due soon: a gentle pulse */
-.nc[data-soon] ha-icon{animation:soon 1.6s ease-in-out infinite}@keyframes soon{50%{opacity:.35}}
+.nc[data-soon] ha-icon{animation:soon 1.6s ease-in-out infinite}.ncm{font-style:normal;opacity:.6;margin-left:2px}@keyframes soon{50%{opacity:.35}}
 /* a room's shortcuts */
 .scs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px}
 .sc{display:flex;align-items:center;gap:9px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;text-align:left;--mdc-icon-size:20px}
