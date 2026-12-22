@@ -1747,11 +1747,11 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
   background:linear-gradient(180deg,#ff9a5a 0px,#ff6a7a 230px,#a8418f 420px,#3b1a4a 620px,#1b0c18 900px);font-family:"DejaVu Serif",Georgia,"Times New Roman",serif}
 .d-sol .sky{display:none}
 .d-sol .sunarc{position:absolute;left:0;right:0;top:0;width:100%;max-width:760px;margin:0 auto;pointer-events:none}
-.d-sol .home .top{margin-top:96px;justify-content:center;text-align:center}.d-sol .home .top>div:first-child{width:100%}
+.d-sol .home .top{margin-top:calc(min(100cqw,760px) * .4872 - 94px);justify-content:center;text-align:center}  /* the clock stands on the horizon at any width */.d-sol .home .top>div:first-child{width:100%}
 .d-sol .home .wx{position:absolute;right:0;top:-92px;margin:0}
 /* the microphone in the top left corner - the sun's arc never goes there, and it can't reach into the clock */
 .d-sol .hmic{position:absolute;left:18px;top:20px;margin:0;width:46px;height:46px;z-index:2}
-@container (min-width:900px){.d-sol .home .hl .hmic{left:0;top:0}.d-sol .home .top{margin-top:118px}}
+@container (min-width:900px){.d-sol .home .hl .hmic{left:0;top:0}.d-sol .home .top{margin-top:114px}}
 .d-sol .time{font-weight:400}.d-sol .say{font-style:italic;text-align:center;margin:30px auto 18px}
 .d-sol .rooms{display:flex;flex-direction:column;gap:0;margin:0 -18px}
 .d-sol .r{aspect-ratio:auto;border-radius:0;border:0;border-top:1px solid var(--line);background:transparent;flex-direction:row;align-items:center;gap:14px;padding:16px 22px 16px 26px}
