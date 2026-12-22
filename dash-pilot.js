@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.12.1";
+const VERSION = "0.13.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -45,6 +45,10 @@ const T = {
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
   away: ["Ude", "Away"], summer: ["Sommer", "Summer"], fireplace: ["Brændeovn", "Fireplace"], night: ["Nat", "Night"], boost: ["Boost", "Boost"], eco: ["Eco", "Eco"],
   sleep: ["Sove", "Sleep"], standby: ["Standby", "Standby"] };
+const VSTATE = { cleaning: ["Gør rent", "Cleaning", "#30d158"], docked: ["I dock", "Docked", "#64d2ff"], returning: ["Kører hjem", "Returning", "#ff9f0a"],
+  paused: ["Pause", "Paused", "#ffd60a"], idle: ["Klar", "Ready", "#64d2ff"], error: ["Fejl", "Error", "#ff453a"] };
+const FAN = { quiet: ["Stille", "Quiet"], balanced: ["Normal", "Normal"], turbo: ["Turbo", "Turbo"], max: ["Max", "Max"] };
+const CMODE = { vacuum: ["Støvsug", "Vacuum", "mdi:robot-vacuum"], mop: ["Mop", "Mop", "mdi:water"], vac_and_mop: ["Begge", "Both", "mdi:robot-vacuum-variant"], vac_then_mop: ["Først støvsug", "Vacuum first", "mdi:numeric-1-circle"] };
 const MOOD = {
   cosy: { da: "Hygge", en: "Cosy", c: "#ffb35c" }, film: { da: "Film", en: "Film", c: "#7c6cf0" }, dinner: { da: "Middag", en: "Dinner", c: "#f4a259" },
   christmas: { da: "Jul", en: "Christmas", c: "#e5484d" }, bright: { da: "Klar", en: "Bright", c: "#fff2c6" }, night: { da: "Nat", en: "Night", c: "#5c7cfa" },
@@ -513,13 +517,89 @@ class DashPilotCard extends HTMLElement {
       <div class="list">${ep ? "" : rows.join("")}</div>
       <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
   }
+  // ---- robot vacuums, the way Motelvej ny draws them: the robot, its battery, the map of the house, rooms to pick ----
+  _vacParts(v) {
+    const h = this._h, dev = h.entities?.[v]?.device_id, p = v.split(".")[1];
+    const sib = Object.keys(h.entities || {}).filter((id) => dev && h.entities[id].device_id === dev && id !== v);
+    const st = (id) => h.states[id], nm = (id) => fold(`${id} ${st(id)?.attributes?.friendly_name || ""}`);
+    const find = (test) => sib.find((id) => st(id) && test(id, st(id)));
+    const S = (k) => st(`sensor.${p}_${k}`)?.state;  // the Roborock integration's own names, when they are there
+    return {
+      battery: num(st(v)?.attributes?.battery_level) ?? num(st(find((id, x) => id.startsWith("sensor.") && x.attributes.device_class === "battery"))?.state) ?? num(S("batteri") ?? S("battery")),
+      charging: st(find((id, x) => id.startsWith("binary_sensor.") && x.attributes.device_class === "battery_charging"))?.state === "on" || S("status") === "charging",
+      room: st(find((id) => id.startsWith("sensor.") && /current_room|nuvaerende_rum|aktuelt_rum/.test(nm(id))))?.state ?? S("current_room"),
+      area: num(st(find((id, x) => id.startsWith("sensor.") && /m²|m2/.test(String(x.attributes.unit_of_measurement || "")) && /clean|rengoring/.test(nm(id)) && !/total/.test(nm(id))))?.state),
+      secs: num(st(find((id, x) => id.startsWith("sensor.") && x.attributes.device_class === "duration" && /cleaning_time|rengoringstid/.test(nm(id)) && !/total/.test(nm(id))))?.state),
+      map: find((id) => id.startsWith("image.")),
+      mode: find((id, x) => id.startsWith("select.") && (x.attributes.options || []).some((o) => CMODE[o])),
+      warns: sib.filter((id) => id.startsWith("binary_sensor.") && st(id)?.state === "on" && (st(id).attributes.device_class === "problem" || /water_shortage|dirty|vandmangel/.test(nm(id))))
+        .map((id) => st(id).attributes.friendly_name?.replace(st(v)?.attributes?.friendly_name || "", "").trim() || id),
+    };
+  }
   _vacBlock(v) {
     const t = this.t, s = this._st(v); if (!s) return "";
-    const a = s.attributes, bat = num(a.battery_level) ?? num(this._st(v.replace("vacuum.", "sensor.") + "_battery")?.state);
-    const st = t.vac[s.state] || s.state, run = s.state === "cleaning";
-    return `<div class="card vacc ${run ? "run" : ""}"><h3>${esc(a.friendly_name || v)}<em>${esc(st)}${bat != null ? ` · ${Math.round(bat)} %` : ""}</em></h3>
-      <div class="vrow"><div class="robot ${run ? "on" : ""}"><ha-icon icon="mdi:robot-vacuum"></ha-icon></div>
-      <div class="blinds" style="flex:1;margin:0"><button data-act="vac" data-id="${esc(v)}" data-s="start">${t.start}</button><button data-act="vac" data-id="${esc(v)}" data-s="pause">${t.pause}</button><button data-act="vac" data-id="${esc(v)}" data-s="return_to_base">${t.dock}</button></div></div></div>`;
+    const da = lang(this._h) === "da", P = this._vacParts(v);
+    const [stxt, col] = VSTATE[s.state] ? [VSTATE[s.state][da ? 0 : 1], VSTATE[s.state][2]] : [s.state, "#8e93a8"];
+    const run = s.state === "cleaning" || s.state === "returning", bat = P.battery, C = 2 * Math.PI * 21;
+    const img = P.map ? this._st(P.map) : null, pic = img?.attributes?.entity_picture;
+    const ms = P.mode ? this._st(P.mode) : null, fan = s.attributes.fan_speed;
+    const sel = [...(this._vsel?.[v] || [])];
+    const main = s.state === "cleaning" ? `<button data-act="vac" data-s="pause" data-id="${esc(v)}"><ha-icon icon="mdi:pause"></ha-icon>${t.pause}</button>`
+      : sel.length ? `<button class="go" data-act="vseg" data-id="${esc(v)}"><ha-icon icon="mdi:play"></ha-icon>${sel.length === 1 ? esc((this._vrooms?.[v] || {})[sel[0]] || "1") : sel.length + (da ? " rum" : " rooms")}</button>`
+      : `<button class="${run ? "" : "go"}" data-act="vac" data-s="start" data-id="${esc(v)}"><ha-icon icon="mdi:play"></ha-icon>${da ? "Hele huset" : "Whole house"}</button>`;
+    return `<div class="vc card" style="--vcol:${col}"><div class="vh"><div class="bot ${run ? "run" : P.charging ? "charge" : ""}"><div class="ring"></div><div class="body"><div class="eye"></div><div class="lid"></div></div></div>
+      <div class="vt"><b>${esc(s.attributes.friendly_name || v)}</b><small><span class="stt">${esc(stxt)}</span>${P.charging && s.state === "docked" ? (da ? " · lader" : " · charging") : ""}${P.room ? ` · ${esc(P.room)}` : ""}</small></div>
+      ${bat != null ? `<div class="vbat"><svg width="52" height="52"><circle cx="26" cy="26" r="21" stroke="rgba(255,255,255,.12)" stroke-width="5" fill="none"/><circle cx="26" cy="26" r="21" stroke="${bat > 50 ? "#30d158" : bat > 20 ? "#ff9f0a" : "#ff453a"}" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="${(C * bat / 100).toFixed(1)} ${C.toFixed(1)}"/></svg><span>${Math.round(bat)}%</span></div>` : ""}</div>
+      ${pic ? `<div class="vmap"><img src="${esc(this._mapSrc(P.map, pic, img?.state))}" alt=""><span class="vroom"><ha-icon icon="mdi:map-marker"></ha-icon>${esc(P.room || (da ? "Kort" : "Map"))}</span><span class="mapst">${P.area != null ? `<span>${Math.round(P.area)} m²</span>` : ""}${P.secs != null ? `<span>${Math.round(P.secs / 60)} min</span>` : ""}</span></div>` : ""}
+      ${this._vRooms(v)}
+      <div class="vmodes">${ms ? (ms.attributes.options || []).filter((o) => CMODE[o]).map((o) => `<button class="vm ${ms.state === o ? "on" : ""}" data-act="vsel" data-id="${esc(P.mode)}" data-opt="${esc(o)}"><ha-icon icon="${CMODE[o][2]}"></ha-icon>${CMODE[o][da ? 0 : 1]}</button>`).join("") : ""}${Object.entries(FAN).filter(([k]) => (s.attributes.fan_speed_list || []).includes(k)).map(([k, n]) => `<button class="vm ${fan === k ? "on" : ""}" style="--vcol:#bf5af2" data-act="vfan" data-id="${esc(v)}" data-opt="${k}"><ha-icon icon="mdi:fan"></ha-icon>${n[da ? 0 : 1]}</button>`).join("")}</div>
+      <div class="vbtn">${main}<button data-act="vac" data-s="return_to_base" data-id="${esc(v)}" aria-label="${t.dock}"><ha-icon icon="mdi:home-import-outline"></ha-icon></button><button data-act="vac" data-s="locate" data-id="${esc(v)}" aria-label="Find"><ha-icon icon="mdi:map-marker-question"></ha-icon></button></div>
+      ${P.warns.length ? `<div class="warn"><ha-icon icon="mdi:alert"></ha-icon>${esc(P.warns.join(" · "))}</div>` : ""}</div>`;
+  }
+  // Roborock's map: its blue background made see-through and the empty space cut away, so only the house shows
+  _mapSrc(id, pic0, ver) {
+    const pic = pic0 + (pic0.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(ver || "");
+    this._maps = this._maps || {};
+    const m = this._maps[id];
+    if (m && m.pic === pic) return m.url || "";
+    this._maps[id] = { pic, url: m?.url || "" };
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const W = img.naturalWidth, H = img.naturalHeight, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+        const x = cv.getContext("2d"); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, W, H), px = d.data;
+        const br = px[0], bg = px[1], bb = px[2]; let x0 = W, y0 = H, x1 = 0, y1 = 0;
+        for (let i = 0, n = 0; i < px.length; i += 4, n++) {
+          if (Math.abs(px[i] - br) + Math.abs(px[i + 1] - bg) + Math.abs(px[i + 2] - bb) < 24) { px[i + 3] = 0; continue; }
+          const cx = n % W, cy = (n / W) | 0; if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+        }
+        x.putImageData(d, 0, 0);
+        const pad = 12; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+        const out = document.createElement("canvas"); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+        out.getContext("2d").drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+        this._maps[id] = { pic, url: out.toDataURL("image/png") };
+      } catch (e) { this._maps[id] = { pic, url: pic }; }
+      this._sig = null; this._render();
+    };
+    img.onerror = () => { this._maps[id] = { pic, url: "" }; };
+    img.src = pic;
+    return m?.url || "";
+  }
+  // Roborock: the rooms of its map, to clean one or a few
+  _vRooms(v) {
+    this._vrooms = this._vrooms || {}; this._vsel = this._vsel || {};
+    if ((this._h.entities?.[v]?.platform || "") !== "roborock") return "";
+    if (!(v in this._vrooms)) {
+      this._vrooms[v] = null;
+      this._h.callWS({ type: "call_service", domain: "roborock", service: "get_maps", target: { entity_id: v }, return_response: true })
+        .then((res) => { const maps = res?.response?.[v]?.maps || []; const rooms = {}; for (const m of maps) Object.assign(rooms, m.rooms || {}); this._vrooms[v] = rooms; this._sig = null; this._render(); })
+        .catch(() => { this._vrooms[v] = {}; });
+    }
+    const rooms = Object.entries(this._vrooms[v] || {}).filter(([, n]) => !/forbudt|no.go|forbidden/i.test(n));
+    if (!rooms.length) return "";
+    const sel = this._vsel[v] || new Set(), da = lang(this._h) === "da";
+    return `<div class="rlbl"><span>${da ? "Vælg rum" : "Pick rooms"}</span>${sel.size ? `<button class="lnk2" data-act="vsegclear" data-id="${esc(v)}">${da ? "Ryd" : "Clear"}</button>` : ""}</div>
+      <div class="vrooms">${rooms.map(([id, n]) => `<button class="rm ${sel.has(id) ? "on" : ""}" data-act="vsegpick" data-id="${esc(v)}" data-seg="${esc(id)}">${esc(n)}</button>`).join("")}</div>`;
   }
   _machinesHtml() {
     const t = this.t, aw = customElements.get("appliance-watch-card") && (this._home.machines || []).length;
@@ -694,6 +774,11 @@ class DashPilotCard extends HTMLElement {
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "vac") this._call("vacuum", el.dataset.s, { entity_id: id });
+      else if (a === "vfan") this._call("vacuum", "set_fan_speed", { entity_id: id, fan_speed: el.dataset.opt });
+      else if (a === "vsel") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
+      else if (a === "vsegpick") { const set = (this._vsel[id] = this._vsel[id] || new Set()); set.has(el.dataset.seg) ? set.delete(el.dataset.seg) : set.add(el.dataset.seg); this._sig = null; this._render(); }
+      else if (a === "vsegclear") { this._vsel[id] = new Set(); this._sig = null; this._render(); }
+      else if (a === "vseg") { const ids = [...(this._vsel[id] || [])].map(Number); if (ids.length) { this._call("vacuum", "send_command", { entity_id: id, command: "app_segment_clean", params: [{ segments: ids, repeat: 1 }] }); this._vsel[id] = new Set(); this._sig = null; this._render(); } }
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -792,8 +877,34 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
-.robot{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);flex:none}.robot ha-icon{--mdc-icon-size:30px}
-.robot.on{background:linear-gradient(135deg,#2bd6a2,#6b4dff);color:#05040b;animation:wob 2.4s ease-in-out infinite}@keyframes wob{50%{transform:translateX(6px) rotate(8deg)}}
+.vc{position:relative;overflow:hidden;isolation:isolate}
+.vc::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(90% 80% at 100% 0%,rgba(48,209,88,.16),transparent 60%),radial-gradient(70% 70% at 0% 100%,rgba(100,210,255,.1),transparent 60%)}
+.vh{display:flex;align-items:center;gap:13px}
+.bot{position:relative;width:54px;height:54px;flex:none}
+.bot .body{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a4f63,#1b1d28 70%);border:2px solid rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.5)}
+.bot .lid{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(circle,#2a2e3d,#11131b);border:2px solid rgba(255,255,255,.18)}
+.bot .eye{position:absolute;left:50%;top:7px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--vcol);box-shadow:0 0 10px var(--vcol)}
+.bot .ring{position:absolute;inset:-6px;border-radius:50%;border:2px dashed color-mix(in srgb,var(--vcol) 60%,transparent);opacity:0}
+.bot.run .body{animation:spin 6s linear infinite}.bot.run .ring{opacity:1;animation:spin 3s linear infinite reverse}
+.bot.charge .eye{animation:blink 1.6s ease-in-out infinite}@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.vt{flex:1;min-width:0}.vt b{display:block;font-size:17px;font-weight:650}.vt small{display:block;opacity:.7;font-size:12.5px;margin-top:2px}.vt .stt{color:var(--vcol);font-weight:600}
+.vbat{position:relative;width:52px;height:52px;flex:none}.vbat svg{transform:rotate(-90deg)}.vbat span{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:700}
+.vmap{position:relative;margin-top:12px;border-radius:18px;overflow:hidden;min-height:120px;display:flex;justify-content:center;align-items:center;padding:8px 8px 30px;
+  background:radial-gradient(80% 90% at 50% 40%,rgba(100,210,255,.10),transparent 70%),#0a0c16;border:1px solid rgba(255,255,255,.08)}
+.vmap img{width:100%;height:auto;max-height:200px;object-fit:contain;filter:saturate(1.15) brightness(1.05) drop-shadow(0 0 10px rgba(100,210,255,.25))}
+.vroom{position:absolute;left:12px;bottom:8px;font-size:12.5px;font-weight:600;display:flex;gap:6px;align-items:center;--mdc-icon-size:16px}
+.mapst{position:absolute;right:10px;bottom:8px;display:flex;gap:6px}.mapst span{font-size:11.5px;padding:3px 8px;border-radius:9px;background:rgba(8,9,16,.7);border:1px solid rgba(255,255,255,.1)}
+.rlbl{font-size:12px;opacity:.8;margin:12px 2px 0;display:flex;justify-content:space-between}.lnk2{color:#64d2ff}
+.vrooms{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rm{border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.06);border-radius:12px;padding:6px 11px;font-size:12.5px}
+.rm.on{border-color:#30d158;background:rgba(48,209,88,.22);box-shadow:0 0 12px -3px #30d158}
+.vmodes{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;margin-top:10px}
+.vm{flex:none;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.06);border-radius:13px;padding:7px 12px;font-size:12.5px;display:flex;gap:6px;align-items:center;--mdc-icon-size:16px}
+.vm.on{border-color:var(--vcol);background:color-mix(in srgb,var(--vcol) 22%,transparent);box-shadow:0 0 14px -4px var(--vcol)}
+.vbtn{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin-top:12px}
+.vbtn button{height:44px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);font-size:14px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;text-align:center}
+.vbtn button.go{background:linear-gradient(135deg,#30d158,#0a84ff);border:0;box-shadow:0 0 20px -4px rgba(48,209,88,.8)}
+.warn{margin-top:10px;padding:8px 11px;border-radius:12px;background:rgba(255,159,10,.14);border:1px solid rgba(255,159,10,.35);color:#ffc46b;font-size:12.5px;display:flex;gap:7px;align-items:center;--mdc-icon-size:16px}
 .kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
 .cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}
 .covrow{display:flex;gap:14px;align-items:center;margin-top:12px}
