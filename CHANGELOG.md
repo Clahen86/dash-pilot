@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.20.0 – 2026-12-22
+- Your own cards: in edit mode, pick any card from your other dashboards and put it on any page or room. It gets the design's colours, the full width and the height it needs, so nothing is cut off
+- Energy without Energy Pilot: the energy card you already use on another dashboard (Power Flow Card Plus, Sunsynk, Tesla style and others) shows up on the Energy page by itself
+
 ## 0.19.0 – 2026-12-22
 - First public version
 - A dashboard that builds itself from your areas and floors: a home page with the clock, one living sentence about the house, the people at home and a tile for every room, plus Energy, Light, Heating, Machines, Food and Discover pages that only show up when there is something to show

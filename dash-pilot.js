@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.19.0";
+const VERSION = "0.20.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -248,6 +248,40 @@ function applyLayout(home, layout) {
   }
   return home;
 }
+// ---------- your own cards: found on your other dashboards, shown in Dash Pilot's design ----------
+const ENERGY_CARDS = ["custom:power-flow-card-plus", "custom:power-flow-card", "custom:sunsynk-power-flow-card", "custom:tesla-style-solar-power-card",
+  "custom:energy-flow-card-plus", "custom:power-distribution-card", "energy-distribution"];
+let SCAN = null;  // one look per page load is enough
+function scanCards(hass) {
+  if (SCAN) return SCAN;
+  SCAN = (async () => {
+    const out = [];
+    let dashes = [];
+    try { dashes = await hass.callWS({ type: "lovelace/dashboards/list" }); } catch (e) { /* only the default one */ }
+    const list = [{ url_path: null, title: "Overview" }, ...dashes.filter((d) => d.mode === "storage")];
+    for (const d of list) {
+      let cfg; try { cfg = await hass.callWS({ type: "lovelace/config", url_path: d.url_path }); } catch (e) { continue; }
+      if (!cfg || cfg.strategy) continue;  // made by a strategy (this one too): nothing of your own there
+      for (const v of cfg.views || []) {
+        if (v.strategy) continue;
+        const cards = [...(v.cards || []), ...(v.sections || []).flatMap((x) => x.cards || [])];
+        for (const c of cards) {
+          if (!c?.type || /dash-pilot|^heading$/.test(c.type)) continue;
+          out.push({ dash: d.title || d.url_path || "Overview", view: v.title || v.path || "", cfg: c });
+        }
+      }
+    }
+    return out;
+  })();
+  return SCAN;
+}
+function cardLabel(hass, c) {
+  const ent = c.entity || (Array.isArray(c.entities) && (c.entities[0]?.entity || c.entities[0]));
+  const name = c.title || c.name || c.header || (typeof ent === "string" ? hass.states[ent]?.attributes?.friendly_name || ent : "");
+  const type = String(c.type).replace(/^custom:/, "").replace(/-card$/, "").replace(/-/g, " ");
+  return { name: name || type, type };
+}
+const hashCfg = (c) => { const t = JSON.stringify(c); let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 const PALETTE = ["#ffb35c", "#ff7a59", "#ff5c8a", "#b59bff", "#7c6cf0", "#5ac8fa", "#7fe0ff", "#4cd28a", "#9ccc3d", "#ffd36b", "#c9a27e", "#94a3b8"];
 const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "mdi:pot-steam-outline", "mdi:table-chair", "mdi:shower-head", "mdi:toilet",
   "mdi:door-open", "mdi:stairs", "mdi:washing-machine", "mdi:desk", "mdi:palette", "mdi:dumbbell", "mdi:sprout-outline", "mdi:teddy-bear", "mdi:hanger", "mdi:garage", "mdi:home-outline"];
@@ -499,6 +533,32 @@ class DashPilotCard extends HTMLElement {
   }
   // ---- edit mode ----
   _dashPath() { const p = location.pathname.split("/").filter(Boolean)[0]; return p && p !== "lovelace" ? p : (this._c.layout_dashboard || null); }
+  _ucEditHtml() {
+    const h = this._h, dk = da(h), d = this._draft, pg = this._ucFor || "home";
+    const pages = [["home", dk ? "Hjem" : "Home"], ["energy", dk ? "Energi" : "Energy"], ["lights", dk ? "Lys" : "Light"], ["heat", dk ? "Varme" : "Heating"],
+      ["machines", dk ? "Maskiner" : "Machines"], ["food", dk ? "Mad" : "Food"], ...this._home.rooms.map((r) => [r.id, (d.rooms[r.id]?.name || r.name)])];
+    const mine = d.cards[pg] || [];
+    return `<div class="sec"><span>${dk ? "Egne kort" : "Your own cards"}</span></div>
+      <div class="ucbox"><select data-epage>${pages.map(([k, n]) => `<option value="${esc(k)}" ${k === pg ? "selected" : ""}>${esc(n)}${(d.cards[k] || []).length ? ` (${d.cards[k].length})` : ""}</option>`).join("")}</select>
+        ${mine.map((c, i) => { const l = cardLabel(h, c); return `<div class="ucrow"><ha-icon icon="mdi:card-outline"></ha-icon><span><b>${esc(l.name)}</b><small>${esc(l.type)}</small></span>
+          ${i ? `<button data-act="ucup" data-i="${i}" aria-label="${dk ? "Op" : "Up"}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>` : ""}<button data-act="ucdel" data-i="${i}" aria-label="${dk ? "Fjern" : "Remove"}"><ha-icon icon="mdi:close"></ha-icon></button></div>`; }).join("")}
+        <button class="ucadd" data-act="ucadd"><ha-icon icon="mdi:plus"></ha-icon>${dk ? "Tilføj kort" : "Add a card"}</button>
+        <div class="mdesc">${dk ? "Vælg et kort fra dine andre dashboards. Det får Dash Pilots farver og vises nederst på siden." : "Pick a card from your other dashboards. It gets Dash Pilot's colours and shows at the bottom of the page."}</div></div>`;
+  }
+  _ucSheet() {
+    if (!this._ucPick) return "";
+    const h = this._h, dk = da(h);
+    const head = `<div class="sh"><b>${dk ? "Tilføj kort" : "Add a card"}</b><button data-act="ucclose">${dk ? "Luk" : "Close"}</button></div>`;
+    if (!this._scan) return `<div class="sheet uc-sheet">${head}<div class="mdesc">${dk ? "Kigger i dine dashboards …" : "Looking through your dashboards …"}</div></div>`;
+    if (!this._scan.length) return `<div class="sheet uc-sheet">${head}<div class="mdesc">${dk ? "Ingen kort fundet på dine andre dashboards." : "No cards found on your other dashboards."}</div></div>`;
+    let last = "";
+    const rows = this._scan.map((x, i) => {
+      const l = cardLabel(h, x.cfg), grp = `${x.dash}${x.view ? " · " + x.view : ""}`;
+      const head2 = grp !== last ? `<div class="ucgrp">${esc(grp)}</div>` : ""; last = grp;
+      return `${head2}<button class="ucpick" data-act="ucpick" data-i="${i}"><ha-icon icon="${ENERGY_CARDS.includes(x.cfg.type) ? "mdi:lightning-bolt" : "mdi:card-outline"}"></ha-icon><span><b>${esc(l.name)}</b><small>${esc(l.type)}</small></span><ha-icon icon="mdi:plus"></ha-icon></button>`;
+    }).join("");
+    return `<div class="sheet uc-sheet">${head}<div class="uclist">${rows}</div></div>`;
+  }
   _editHtml() {
     const t = this.t, h = this._h, dk = da(h), d = this._draft;
     const { rooms, bar } = this._floorTabs();
@@ -530,20 +590,23 @@ class DashPilotCard extends HTMLElement {
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
       <div class="floors">${bar}</div>
       <div class="rooms">${list.map(tile).join("")}</div>
-      ${sheet}
+      ${this._ucEditHtml()}
+      ${sheet}${this._ucSheet()}
       <div class="ebar"><button data-act="ereset">${dk ? "Nulstil" : "Reset"}</button><button data-act="ecancel">${dk ? "Fortryd" : "Cancel"}</button><button class="go" data-act="esave">${dk ? "Færdig" : "Done"}</button></div></div>`;
   }
   _startEdit() {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
-      people: Array.isArray(L.people) ? [...L.people] : null };
+      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})) };
+    this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
     this._designAtEdit = this._c.design;
     this._editing = true; this._sig = null; this._render();
   }
   async _saveEdit(reset) {
     const path = this._dashPath();
-    const d = this._draft, layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}) };
+    const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
       if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
@@ -854,11 +917,39 @@ class DashPilotCard extends HTMLElement {
   }
   _epCard() { return !!(customElements.get("energipilot-card") && this._st("sensor.energipilot")); }
   // our apps' own cards, kept alive between renders (Energy Pilot, Varmepilot)
+  // own cards for a page: the owner's, or on Energy without Energy Pilot the energy card already used elsewhere
+  _ucPage() { return this._c.mode === "room" ? this._c.area : this._c.mode; }
+  _ucCards(page) {
+    const own = this._c.layout?.cards?.[page] || [];
+    if (own.length || page !== "energy" || this._epCard()) return own;
+    if (!this._scan) { scanCards(this._h).then((x) => { this._scan = x; this._sig = null; this._render(); }); return []; }
+    const e = this._scan.find((x) => ENERGY_CARDS.includes(x.cfg.type));
+    return e ? [e.cfg] : [];
+  }
+  _ucHtml(page) {
+    return this._ucCards(page).map((c) => `<div class="emb uc" data-keep data-uc="${esc(JSON.stringify(c))}" data-key="uc:${hashCfg(c)}" style="${tokenStyle(this._c.design)}"></div>`).join("");
+  }
+  async _ucMount(slot) {
+    const key = slot.dataset.key; let el = this._emb[key];
+    if (el === "pending") return;
+    if (!el) {
+      this._emb[key] = "pending";
+      try { const hp = await window.loadCardHelpers?.(); el = hp?.createCardElement(JSON.parse(slot.dataset.uc)); } catch (e) { el = null; }
+      if (!el) { delete this._emb[key]; return; }
+      this._emb[key] = el;
+      // an element made before its code arrived (custom cards load late): rebuild when it does
+      el.addEventListener?.("ll-rebuild", (ev) => { ev.stopPropagation(); delete this._emb[key]; el.remove(); this._mountEp(); }, { once: true });
+      slot = this.shadowRoot.querySelector(`.uc[data-key="${key}"]`) || slot;
+    }
+    if (el.parentElement !== slot) slot.appendChild(el);
+    el.hass = this._h;
+  }
   _mountEp() {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
     if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }, "ep");
-    for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]"))
+    for (const s of this.shadowRoot.querySelectorAll(".uc[data-keep]")) this._ucMount(s);
+    for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]:not(.uc)"))
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
   }
   _embed(slot, tag, cfg, key) {
@@ -999,8 +1090,10 @@ class DashPilotCard extends HTMLElement {
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    // the owner's own cards go at the end of the page (not in edit mode, which has its own list)
+    const withCards = this._editing ? body : body.replace(/<\/div>\s*$/, `${this._ucHtml(this._ucPage())}</div>`);
     const tpl = document.createElement("template");
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
+    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${withCards}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -1024,6 +1117,11 @@ class DashPilotCard extends HTMLElement {
       else if (a === "ecancel") { if (this._draft?.design) this._c = { ...this._c, design: this._designAtEdit }; this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render(); }
       else if (a === "esave") this._saveEdit(false);
       else if (a === "ereset") this._saveEdit(true);
+      else if (a === "ucadd") { this._ucPick = true; this._sig = null; this._render(); scanCards(this._h).then((x) => { this._scan = x; this._sig = null; this._render(); }); }
+      else if (a === "ucclose") { this._ucPick = false; this._sig = null; this._render(); }
+      else if (a === "ucpick") { const x = this._scan?.[+el.dataset.i]; if (x) (this._draft.cards[this._ucFor] = this._draft.cards[this._ucFor] || []).push(JSON.parse(JSON.stringify(x.cfg))); this._ucPick = false; this._sig = null; this._render(); }
+      else if (a === "ucdel") { this._draft.cards[this._ucFor]?.splice(+el.dataset.i, 1); this._sig = null; this._render(); }
+      else if (a === "ucup") { const l = this._draft.cards[this._ucFor], i = +el.dataset.i; if (l && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]]; this._sig = null; this._render(); }
       else if (a === "edesign") { this._draft.design = id; this._c = { ...this._c, design: id }; this._sig = null; this._render(); }
       else if (a === "ehide") { const H = new Set(this._draft.hidden); H.has(id) ? H.delete(id) : H.add(id); this._draft.hidden = [...H]; this._sig = null; this._render(); }
       else if (a === "estyle") { this._styleFor = id || null; this._sig = null; this._render(); }
@@ -1072,6 +1170,7 @@ class DashPilotCard extends HTMLElement {
       const el = ev.target;
       if (el.dataset?.act === "covpos") return this._call("cover", "set_cover_position", { entity_id: el.dataset.id, position: parseInt(el.value, 10) });
       if (el.dataset?.act === "covtilt") return this._call("cover", "set_cover_tilt_position", { entity_id: el.dataset.id, tilt_position: parseInt(el.value, 10) });
+      if ("epage" in (el.dataset || {})) { this._ucFor = el.value; this._sig = null; this._render(); return; }
       if (el.dataset?.act !== "bri") return;
       const r = this._home.rooms.find((x) => x.id === el.dataset.area); if (!r) return;
       const v = parseInt(el.value, 10);
@@ -1227,7 +1326,20 @@ ha-icon{--mdc-icon-size:21px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
 .emb,.ep{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--dp-radius,26px)}
-.emb>*,.ep>*{display:block;height:max-content}  /* an app card sized to its content, never stretched to the screen */
+.emb>*,.ep>*{display:block;height:max-content}
+/* own cards: the design's colours via HA's theme variables, full width, as tall as they need - nothing cut off */
+.uc{margin-top:12px;overflow:visible;color:var(--primary-text-color);--ha-card-header-color:var(--primary-text-color);--paper-item-icon-color:var(--state-icon-color)}
+.uc>*{width:100%;min-height:0;max-height:none}
+.ucbox{display:flex;flex-direction:column;gap:8px}
+.ucbox select{appearance:none;width:100%;padding:12px 14px;border-radius:14px;background:var(--card);color:inherit;border:1px solid var(--line);font:inherit}
+.ucbox select option{color:#000}
+.ucrow,.ucpick{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:inherit;text-align:left;width:100%}
+.ucrow span,.ucpick span{flex:1;min-width:0}.ucrow b,.ucpick b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ucrow small,.ucpick small{display:block;font-size:11px;opacity:.6}
+.ucrow button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:transparent;border:1px solid var(--line);color:inherit;--mdc-icon-size:17px}
+.ucadd{display:flex;gap:8px;justify-content:center;align-items:center;padding:12px;border-radius:14px;border:1px dashed var(--line);background:transparent;color:inherit;font-weight:600}
+.uclist{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto;margin-top:8px}
+.ucgrp{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.55;margin:10px 2px 2px}  /* an app card sized to its content, never stretched to the screen */
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
 .saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
