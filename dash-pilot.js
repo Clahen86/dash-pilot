@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.16.0";
+const VERSION = "0.16.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -219,7 +219,7 @@ function applyLayout(home, layout) {
   for (const r of home.rooms) {
     const o = own[r.id] || {};
     if (o.name) r.name = o.name;
-    if (o.color) r.c = o.color;
+    if (o.color) { r.c = o.color; r.ownColor = true; }
     if (o.icon) r.icon = o.icon;
     r.hidden = (L.hidden || []).includes(r.id);
   }
@@ -327,7 +327,7 @@ class DashPilotCard extends HTMLElement {
       const a = this._st(l).attributes;
       if (Array.isArray(a.rgb_color)) { glow = `rgb(${a.rgb_color.join(",")})`; break; }
     }
-    return { on: on.length, n: r.lights.length, t, hum, co2, occ, moodKey, mood, glow: glow || r.c };
+    return { on: on.length, n: r.lights.length, t, hum, co2, occ, moodKey, mood, glow: r.ownColor ? r.c : glow || r.c, color: r.c };
   }
   _moodName(k) { const m = MOOD[k]; return m ? (m[lang(this._h)] || m.en) : k; }
 
@@ -429,17 +429,16 @@ class DashPilotCard extends HTMLElement {
       // a machine running in the room says so on its tile
       const run = r.machines.map((m) => this._st(m)).find((x) => x?.state === "running");
       if (run) { const ft = run.attributes.finish_time ? new Date(run.attributes.finish_time) : null; const left = ft && !isNaN(ft) ? Math.max(0, Math.round((ft - Date.now()) / 60000)) : null; sub = `${run.attributes.name || ""}${left != null ? ` · ${left} ${t.min}` : ""}`; }
-      return `<button class="r ${n.on ? "on" : ""}" style="--c:${n.glow}" data-act="room" data-id="${esc(r.id)}">
+      return `<button class="r ${n.on ? "on" : ""}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}">
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
     const canEdit = h.user?.is_admin && this._dashPath();
     return `<div class="wrap home">${this._header()}
-      ${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._mealLine()}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
-      <div class="floors">${bar}</div>
+      <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
     </div>`;
   }
@@ -452,7 +451,7 @@ class DashPilotCard extends HTMLElement {
     const list = [...rooms].sort((a, b) => order(a) - order(b));
     const tile = (r) => {
       const o = d.rooms[r.id] || {}, hidden = d.hidden.includes(r.id), c = o.color || r.c0 || r.c;
-      return `<div class="r edit ${hidden ? "gone" : ""} ${this._drag === r.id ? "dragging" : ""}" style="--c:${c}" data-room="${esc(r.id)}">
+      return `<div class="r edit ${hidden ? "gone" : ""} ${this._drag === r.id ? "dragging" : ""}" style="--c:${c};--rc:${c}" data-room="${esc(r.id)}">
         <div class="hd"><ha-icon icon="${esc(o.icon || r.icon)}"></ha-icon><span class="grip" data-grip="${esc(r.id)}"><ha-icon icon="mdi:drag"></ha-icon></span></div>
         <div><div class="n">${esc(o.name || r.name)}</div>
         <div class="etools"><button data-act="ehide" data-id="${esc(r.id)}" aria-label="${dk ? "Skjul" : "Hide"}"><ha-icon icon="${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>
@@ -1101,7 +1100,10 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
-.pen{position:absolute;top:14px;right:50%;transform:translateX(50%);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);opacity:.55;z-index:2;--mdc-icon-size:18px}
+.pen{margin-left:auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);opacity:.7;--mdc-icon-size:18px}
+.r .hd ha-icon{color:var(--rc,currentColor)}
+.r:not(.on){background:linear-gradient(160deg,color-mix(in srgb,var(--rc,transparent) 14%,transparent),var(--card) 70%)}
+.r.edit{background:linear-gradient(160deg,color-mix(in srgb,var(--rc) 30%,transparent),var(--card) 75%)}
 .editing .r.edit{outline:2px dashed rgba(255,255,255,.35);outline-offset:-5px;touch-action:none}
 .r.edit.gone{opacity:.35}.r.edit.dragging{transform:scale(1.06) rotate(-2deg);box-shadow:0 18px 40px rgba(0,0,0,.5);z-index:3}
 .grip{cursor:grab;opacity:.8;padding:2px}.etools{display:flex;gap:6px;margin-top:6px}.etools button{width:32px;height:32px;border-radius:10px;background:rgba(0,0,0,.35);display:grid;place-items:center;--mdc-icon-size:17px}
