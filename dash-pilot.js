@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.8.1";
+const VERSION = "0.8.2";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -647,7 +647,9 @@ ha-icon{--mdc-icon-size:21px}
 .emb,.ep{--ha-card-background:var(--card);--card-background-color:rgba(13,11,24,.92);--primary-background-color:#05040b;--secondary-background-color:rgba(255,255,255,.07);
   --primary-text-color:var(--fg);--secondary-text-color:rgba(244,241,255,.68);--divider-color:var(--line);--ha-card-border-color:var(--line);--ha-card-border-width:1px;
   --ha-card-border-radius:26px;--ha-card-box-shadow:none;--primary-color:#7dffcf;--accent-color:#b59bff;--text-primary-color:#05040b;--state-icon-color:#b59bff;
-  --mdc-theme-primary:#7dffcf;--switch-checked-color:#7dffcf;--paper-slider-active-color:#7dffcf;backdrop-filter:blur(14px)}
+  --mdc-theme-primary:#7dffcf;--switch-checked-color:#7dffcf;--paper-slider-active-color:#7dffcf;backdrop-filter:blur(14px);
+  /* Dash Pilot's own tokens: our apps' cards use them for the few colours the HA theme has no name for */
+  --dp-accent:#7dffcf;--dp-off:rgba(255,255,255,.16);--dp-field:rgba(255,255,255,.08);--dp-radius-s:12px}
 .saved{position:relative;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:24px;margin-bottom:4px;
   background:linear-gradient(120deg,rgba(125,255,207,.18),rgba(107,77,255,.12));border:1px solid rgba(125,255,207,.3)}
 .saved b{font-size:28px;font-weight:300;color:#7dffcf}.saved span{font-size:13px;opacity:.85}.saved em{margin-left:auto;font-style:normal;font-size:10.5px;opacity:.6;letter-spacing:.08em}
