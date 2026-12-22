@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.22.0";
+const VERSION = "0.22.1";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -498,7 +498,7 @@ class DashPilotCard extends HTMLElement {
       if (run) { const ft = run.attributes.finish_time ? new Date(run.attributes.finish_time) : null; const left = ft && !isNaN(ft) ? Math.max(0, Math.round((ft - Date.now()) / 60000)) : null; sub = `${run.attributes.name || ""}${left != null ? ` · ${left} ${t.min}` : ""}`; }
       const busy = n.on * 2 + (n.occ ? 2 : 0) + (run ? 2 : 0) + (n.mood ? 1 : 0), size = busy >= 4 ? "l" : busy >= 2 ? "m" : "s";
       return `<button class="r ${n.on ? "on" : ""} sz-${size} ${r.hidden ? "gone" : ""}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}" data-hb="${esc(r.id)}">${
-        arr ? `<span class="beye" data-act="hhide" data-id="${esc(r.id)}"><ha-icon icon="${r.hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></span>` : ""}
+        this._canArrange() ? `<span class="beye" data-act="hhide" data-id="${esc(r.id)}"><ha-icon icon="${r.hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></span>` : ""}
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
@@ -662,11 +662,17 @@ class DashPilotCard extends HTMLElement {
   // the page's own scroller (Home Assistant scrolls the view, not always the window)
   _lpGo() {
     const lp = this._lp; if (!lp) return;
-    if (!this._arr) { this._arr = this._c.mode === "room" ? { room: this._c.area } : { home: true }; this._sig = null; this._render(); navigator.vibrate?.(15); }
+    if (!this._arr) {
+      // (not drawn again: the element under the finger must stay the same, or the phone takes the touch for a scroll)
+      this._arr = this._c.mode === "room" ? { room: this._c.area } : { home: true };
+      this._box?.querySelector(".wrap")?.classList.add("arranging");
+      navigator.vibrate?.(15);
+    }
     const el = this._box?.querySelector(`[data-blk="${CSS.escape(lp.key)}"],[data-hb="${CSS.escape(lp.key)}"]`); if (!el) { this._lp = null; return; }
     const r = el.getBoundingClientRect();
     Object.assign(lp, { drag: true, el, gx: lp.x - r.left, gy: lp.y - r.top, cx: lp.cx ?? lp.x, cy: lp.cy ?? lp.y, sc: this._scroller() });
     el.classList.add("lift"); el.style.pointerEvents = "none";
+    try { el.setPointerCapture?.(lp.id); } catch (e) { /* a synthetic pointer */ }
     const tick = () => {  // near the top or the bottom: the page scrolls, faster the closer to the edge
       if (!this._lp?.drag) return;
       const H = innerHeight, y = lp.cy, edge = 90;
@@ -1102,8 +1108,9 @@ class DashPilotCard extends HTMLElement {
       out.splice(before ? out.indexOf(before) + 1 : 0, 0, k);
     });
     const arr = this._arr?.room === roomId, by = Object.fromEntries(B);
+    const can = this._canArrange();
     return out.filter((k) => arr || !hidden.includes(k)).map((k) => `<div class="blk ${hidden.includes(k) ? "gone" : ""}" data-blk="${esc(k)}">${
-      arr ? `<button class="beye" data-act="bhide" data-id="${esc(k)}" aria-label="${da(this._h) ? "Skjul" : "Hide"}"><ha-icon icon="${hidden.includes(k) ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>` : ""}${by[k]}</div>`).join("");
+      can ? `<button class="beye" data-act="bhide" data-id="${esc(k)}" aria-label="${da(this._h) ? "Skjul" : "Hide"}"><ha-icon icon="${hidden.includes(k) ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>` : ""}${by[k]}</div>`).join("");
   }
   _ucSlot(c) { return `<div class="emb uc" data-keep data-uc="${esc(JSON.stringify(c))}" data-key="uc:${hashCfg(c)}" style="${tokenStyle(this._c.design)}"></div>`; }
   // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
@@ -1190,6 +1197,7 @@ class DashPilotCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._home) return;
+    if (this._lp?.drag) return;  // a finger is moving something: drawn again when it lets go
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
@@ -1320,6 +1328,7 @@ class DashPilotCard extends HTMLElement {
       if (lp.el) { lp.el.classList.remove("lift"); lp.el.style.transform = ""; lp.el.style.pointerEvents = ""; }
       this._noClick = Date.now();
       this._arrSave();
+      this._sig = null; this._render();  // now the hidden ones and Done show
     };
     this.shadowRoot.addEventListener("pointerup", lpEnd); this.shadowRoot.addEventListener("pointercancel", lpEnd);
     // while dragging the page must not scroll under the finger (touch), and no long-press menu
@@ -1499,10 +1508,13 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .lift{position:relative;z-index:60;transition:none!important}.lift>*,.lift.r{animation:none!important}
 .lift>*:not(.beye),.r.lift{box-shadow:0 22px 50px rgba(0,0,0,.5)}
 .blk.gone>*:not(.beye),.r.gone{opacity:.35}
-.beye{position:absolute;top:2px;right:2px;z-index:6;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;box-shadow:0 4px 12px rgba(0,0,0,.35);--mdc-icon-size:17px;pointer-events:auto}
+.beye{display:none!important}.arranging .beye{display:grid!important}
+[data-hb],[data-blk]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.arranging [data-hb],.arranging [data-blk]{touch-action:none}
+.beye{position:absolute;top:2px;right:2px;z-index:6;width:30px;height:30px;border-radius:50%;place-items:center;background:#fff;color:#111;box-shadow:0 4px 12px rgba(0,0,0,.35);--mdc-icon-size:17px;pointer-events:auto}
 .blk>.beye{top:4px;right:4px}
 .arrdone{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:80;padding:12px 30px;border-radius:999px;background:var(--dp-accent,#7dffcf);color:#05040b;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.arranging{touch-action:pan-y}
+
 /* own cards: the design's colours via HA's theme variables, full width, as tall as they need - nothing cut off */
 .uc{margin-top:12px;overflow:visible;color:var(--primary-text-color);--ha-card-header-color:var(--primary-text-color);--paper-item-icon-color:var(--state-icon-color)}
 .uc>*{width:100%;min-height:0;max-height:none}
