@@ -1659,16 +1659,16 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .d-sol.sun-day{background:linear-gradient(180deg,#8fc6ff 0px,#ffc59a 260px,#d97aa0 460px,#4a2456 680px,#1b0c18 950px)}
 .d-sol.sun-night{background:linear-gradient(180deg,#1c1d4a 0px,#2b1d4f 240px,#24122f 480px,#150a17 800px)}
 /* holidays: on top of everything but never in the way - nothing can be pressed on them */
-.fest{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.fest{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}.dp>.wrap{z-index:1}  /* behind the text and the cards */
 /* Christmas: golden glints that light up and fade on the sky like stars - they don't fall, so they never fight the real
    weather (real snow comes from the weather) */
 .fest-xmas::before,.fest-xmas::after{content:"";position:absolute;left:0;right:0;top:0;height:520px;
-  -webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent);
-  background-image:radial-gradient(circle,#fff6d8 0 1.3px,rgba(255,214,120,.55) 2.4px,transparent 4.5px),radial-gradient(circle,#ffe3a0 0 1px,rgba(255,200,90,.45) 2px,transparent 3.6px);
-  background-size:113px 97px,71px 89px;background-position:17px 9px,52px 41px;animation:glint 3.4s ease-in-out infinite alternate}
-.fest-xmas::after{background-size:89px 131px,149px 73px;background-position:61px 33px,7px 62px;animation-delay:-1.7s;animation-duration:4.1s}
-@keyframes glint{0%{opacity:.08}60%{opacity:.85}100%{opacity:.3}}
-.d-nordlys .fest-xmas::after{background-image:radial-gradient(circle,#eafff6 0 1.2px,rgba(125,255,207,.55) 2.3px,transparent 4.3px),radial-gradient(circle,#f1eaff 0 1px,rgba(181,155,255,.5) 2px,transparent 3.6px)}
+  -webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent);
+  background-image:radial-gradient(circle,#fff 0 .6px,rgba(255,70,70,.8) 1px,transparent 1.9px),radial-gradient(circle,#fff 0 .6px,rgba(70,220,120,.8) 1px,transparent 1.9px),
+    radial-gradient(circle,#fff 0 .7px,rgba(255,205,90,.85) 1.1px,transparent 2.1px);
+  background-size:113px 97px,89px 127px,79px 71px;background-position:17px 9px,41px 33px,5px 27px;animation:glint 2.6s ease-in-out infinite alternate}
+.fest-xmas::after{background-size:137px 119px,97px 83px,151px 107px;background-position:61px 43px,9px 12px,88px 66px;animation-delay:-1.3s;animation-duration:3.3s}
+@keyframes glint{0%{opacity:.1}55%{opacity:1}100%{opacity:.25}}
 .d-dybhav .fest-xmas::before{animation-name:fbub;animation-duration:26s;opacity:.6;
   background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px);
   background-size:160px 190px,110px 140px,70px 80px}
