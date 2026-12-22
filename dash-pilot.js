@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -14,6 +14,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const slug = (s) => String(s || "").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a")
   .normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 const fold = (s) => String(s || "").toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa");
+const da = (h) => lang(h) === "da";
 const lang = (h) => ((h?.locale?.language || h?.language || "en").split("-")[0]);
 const fmt = (h, n, d = 1) => n == null ? "" : n.toLocaleString(h?.locale?.language || "da", { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -28,7 +29,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", machinesT: "Maskiner", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", food: "Mad", tonight: "I aften", recipe: "Se opskrift", perPerson: "pr. person", pers: "pers.", machinesT: "Maskiner", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +40,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", machinesT: "Machines", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
@@ -109,7 +110,7 @@ function buildHome(h) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, icon: a.icon, ...kindOf(a.name),
       lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null };
   }
-  const moods = [], fans = [], vacuums = [], machines = [];
+  const moods = [], fans = [], vacuums = [], machines = [], meals = [];
   for (const [id, e] of Object.entries(h.entities || {})) {
     if (e.hidden || e.entity_category) continue;
     const st = h.states[id];
@@ -118,6 +119,7 @@ function buildHome(h) {
     if (domain === "select" && e.platform === "glow_pilot") { moods.push(id); continue; }
     if (domain === "fan") { fans.push(id); continue; }  // ventilation: shown for the whole house
     if (domain === "vacuum") { vacuums.push(id); continue; }
+    if (domain === "sensor" && e.platform === "madplan" && Array.isArray(st.attributes.dag_entiteter)) { meals.push(id); continue; }
     if (domain === "sensor" && e.platform === "appliance_watch" && (e.translation_key === "status" || (st.attributes.kind && "finish_time" in st.attributes))) { machines.push(id); continue; }
     const r = rooms[areaOf(h, id)];
     if (!r) continue;
@@ -179,7 +181,7 @@ function buildHome(h) {
   for (const m of machines) { const a = areaOf(h, m) || powerArea(m.split(".")[1].replace(/_status$/, "")); if (rooms[a]) rooms[a].machines.push(m); }
   for (const v of vacuums) { const a = areaOf(h, v); if (rooms[a]) rooms[a].vacuums.push(v); }
   Object.values(rooms).forEach(keep);
-  return { rooms: list, floors, fans, meters, vacuums, machines };
+  return { rooms: list, floors, fans, meters, vacuums, machines, meals };
 }
 
 // ---------- design tokens handed to our apps' own cards (Energy Pilot, Varmepilot, Glow Pilot) ----------
@@ -407,6 +409,7 @@ class DashPilotCard extends HTMLElement {
     };
     return `<div class="wrap home">${this._header()}
       <div class="say">${this._sentence()}</div>
+      <div class="slot">${this._mealLine()}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
       <div class="floors">${bar}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
@@ -625,6 +628,56 @@ class DashPilotCard extends HTMLElement {
       ${aw ? `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw" style="${tokenStyle(this._c.design)}"></div>` : ""}
       <div class="stack">${(this._home.vacuums || []).map((v) => this._vacBlock(v)).join("")}</div></div>`;
   }
+  // ---- Madplan: tonight's dinner, from the plan the user picked (kept on the HA user, so on every device) ----
+  _loadPrefs() {
+    if (DashPilotCard._prefs || DashPilotCard._prefsLoading || !this._h.callWS) return;
+    DashPilotCard._prefsLoading = true;
+    this._h.callWS({ type: "frontend/get_user_data", key: "dash_pilot" }).then((r) => { DashPilotCard._prefs = r?.value || {}; DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); }); })
+      .catch(() => { DashPilotCard._prefs = {}; });
+  }
+  _savePrefs(patch) {
+    DashPilotCard._prefs = { ...(DashPilotCard._prefs || {}), ...patch };
+    this._h.callWS({ type: "frontend/set_user_data", key: "dash_pilot", value: DashPilotCard._prefs }).catch(() => {});
+    DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
+  }
+  _mealPlan() {
+    const plans = this._home.meals || []; if (!plans.length) return null;
+    this._loadPrefs();
+    const chosen = DashPilotCard._prefs?.meal_plan;
+    if (chosen && plans.includes(chosen)) return chosen;
+    return [...plans].sort((a, b) => String(this._st(b)?.last_changed).localeCompare(String(this._st(a)?.last_changed)))[0];
+  }
+  _mealLabel(p) {
+    const a = this._st(p)?.attributes || {}, same = (this._home.meals || []).filter((x) => this._st(x)?.attributes?.butik === a.butik).length > 1;
+    const pers = this._st((a.dag_entiteter || [])[0])?.attributes?.personer;
+    return `${a.butik || a.friendly_name || p}${same && pers ? ` · ${pers} ${this.t.pers}` : ""}`;
+  }
+  _tonight() {
+    const p = this._mealPlan(); if (!p) return null;
+    const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const days = this._st(p)?.attributes?.dag_entiteter || [];
+    const id = days.find((x) => this._st(x)?.attributes?.dato === today) || days[d.getDay()];
+    const s = this._st(id); if (!s || !s.state || s.state === "unknown") return null;
+    return { name: s.state, ...s.attributes, plan: p };
+  }
+  _mealLine() {
+    const m = this._tonight(); if (!m) return "";
+    return `<button class="meal" data-act="go" data-path="mad"><span class="mi">🍽</span><span><small>${this.t.tonight}</small><b>${esc(m.name)}</b></span><em>${m.tid ? `${m.tid} ${this.t.min}` : ""}</em></button>`;
+  }
+  _mealCard() {
+    const t = this.t, h = this._h, m = this._tonight(); if (!m) return "";
+    return `<div class="card mealc"><h3>${t.tonight}<em>Madplan · ${esc(this._mealLabel(m.plan))}</em></h3>
+      <div class="mname">${esc(m.name)}</div>${m.kort ? `<div class="mdesc">${esc(m.kort)}</div>` : ""}
+      <div class="vstats">${m.tid ? `<div><b>${m.tid} ${t.min}</b><small>${da(h) ? "Tid" : "Time"}</small></div>` : ""}${m.pr_person != null ? `<div><b>${fmt(h, m.pr_person, 0)} kr</b><small>${t.perPerson}</small></div>` : ""}${m.personer ? `<div><b>${m.personer}</b><small>${t.pers}</small></div>` : ""}</div>
+      ${m.sundhed ? `<div class="mdesc" style="margin-top:10px">🥦 ${esc(m.sundhed)}</div>` : ""}
+      <div class="vbtn one"><button class="go" data-act="go" data-path="mad"><ha-icon icon="mdi:chef-hat"></ha-icon>${t.recipe}</button></div></div>`;
+  }
+  _foodHtml() {
+    const t = this.t, plans = this._home.meals || [], cur = this._mealPlan();
+    return `<div class="wrap">${this._header(t.food)}
+      ${plans.length > 1 ? `<div class="chips plans">${plans.map((p) => `<button class="${p === cur ? "on" : ""}" data-act="meal" data-id="${esc(p)}">${esc(this._mealLabel(p))}</button>`).join("")}</div>` : ""}
+      ${cur && customElements.get("madplan-card") ? `<div class="emb" data-keep data-card="madplan-card" data-entity="${esc(cur)}" data-key="mp:${esc(cur)}" style="${tokenStyle(this._c.design)}"></div>` : this._mealCard()}</div>`;
+  }
   _tiles() {
     const t = this.t, h = this._h;
     const ep = this._ep(), soc = ep?.roles?.battery_soc ? num(this._st(ep.roles.battery_soc)?.state) : null;
@@ -642,7 +695,7 @@ class DashPilotCard extends HTMLElement {
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
     if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }, "ep");
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]"))
-      this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}) }, s.dataset.key);
+      this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
   }
   _embed(slot, tag, cfg, key) {
     if (!customElements.get(tag)) return;
@@ -669,6 +722,7 @@ class DashPilotCard extends HTMLElement {
       <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" data-room="${esc(r.id)}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
+    if (r.k === "kitchen") html += this._mealCard();
     if (r.lights.length) html += this._lightBlock(r, false);
     // Varmepilot runs the room: its own room card (temperature, plan, boost, + / −)
     const vpRoom = customElements.get("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
@@ -776,7 +830,7 @@ class DashPilotCard extends HTMLElement {
     if (!this._h || !this._home) return;
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
@@ -797,6 +851,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
+      else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
+      else if (a === "meal") this._savePrefs({ meal_plan: id });
       else if (a === "vac") this._call("vacuum", el.dataset.s, { entity_id: id });
       else if (a === "vfan") this._call("vacuum", "set_fan_speed", { entity_id: id, fan_speed: el.dataset.opt });
       else if (a === "vsel") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
@@ -909,6 +965,11 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.meal{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;margin:-4px 0 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:left}
+.meal .mi{font-size:22px}.meal small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}.meal b{font-weight:600;font-size:14.5px}
+.meal em{margin-left:auto;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap}
+.mname{font-size:22px;font-weight:300;margin-top:10px;line-height:1.25}.mdesc{font-size:13px;opacity:.78;margin-top:6px;line-height:1.45}
+.plans{position:relative;margin:0 0 12px}.plans button{background:rgba(255,255,255,.1);border:1px solid var(--line);color:var(--fg)}
 .vc{position:relative;overflow:hidden;isolation:isolate}
 .vc::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(90% 80% at 100% 0%,rgba(48,209,88,.16),transparent 60%),radial-gradient(70% 70% at 0% 100%,rgba(100,210,255,.1),transparent 60%)}
 .vh{display:flex;align-items:center;gap:13px}
@@ -1156,7 +1217,7 @@ if (!window.__dashPilotVoice) {
 class DashPilotStrategy {
   static async generate(config, hass) {
     const design = config.design || "nordlys";
-    const { rooms, fans, vacuums, machines } = buildHome(hass);
+    const { rooms, fans, vacuums, machines, meals } = buildHome(hass);
     const da = lang(hass) === "da";
     const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...extra });
     return {
@@ -1166,6 +1227,7 @@ class DashPilotStrategy {
         ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
         ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
         ...(machines.length || vacuums.length ? [{ title: da ? "Maskiner" : "Machines", path: "maskiner", type: "panel", icon: "mdi:washing-machine", cards: [card({ mode: "machines" })] }] : []),
+        ...(meals.length ? [{ title: da ? "Mad" : "Food", path: "mad", type: "panel", icon: "mdi:silverware-fork-knife", cards: [card({ mode: "food" })] }] : []),
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
