@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.2.1";
+const VERSION = "0.3.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -140,6 +140,8 @@ function buildHome(h) {
 
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
+  connectedCallback() { DashPilotCard._all.add(this); }
+  disconnectedCallback() { DashPilotCard._all.delete(this); }
   setConfig(c) {
     this._c = { mode: "home", design: "nordlys", ...c };
     if (!this.shadowRoot) { this.attachShadow({ mode: "open" }); this._wire(); }
@@ -166,6 +168,28 @@ class DashPilotCard extends HTMLElement {
     for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || /_status$/.test(id)) ids.add(id);
     const minute = new Date().getMinutes();
     return minute + "|" + [...ids].map((id) => { const s = this._h.states[id]; return s ? s.last_updated : ""; }).join("|");
+  }
+  // Assist: a pipeline per room (named after it) and one for the whole house (the preferred one)
+  _loadPipelines() {
+    if (DashPilotCard._pipes || DashPilotCard._pipesLoading || !this._h.callWS) return;
+    DashPilotCard._pipesLoading = true;
+    this._h.callWS({ type: "assist_pipeline/pipeline/list" }).then((r) => { DashPilotCard._pipes = r; DashPilotCard._all.forEach((c) => { if (c.isConnected) { c._sig = null; c._render(); } }); })
+      .catch(() => { DashPilotCard._pipes = { pipelines: [] }; });
+  }
+  _pipeFor(room) {
+    const p = DashPilotCard._pipes; if (!p?.pipelines?.length) return null;
+    if (!room) {
+      const roomNames = this._home.rooms.map((r) => fold(r.name));
+      const house = p.pipelines.find((x) => x.id === p.preferred_pipeline && !roomNames.some((n) => fold(x.name).includes(n)))
+        || p.pipelines.find((x) => !roomNames.some((n) => fold(x.name).includes(n)));
+      return house?.id || null;
+    }
+    const n = fold(room.name);
+    return (p.pipelines.filter((x) => fold(x.name).includes(n)).sort((a, b) => a.name.length - b.name.length)[0])?.id || null;
+  }
+  _assist(pipeline) {
+    this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true,
+      detail: { action: "tap", config: { tap_action: { action: "assist", pipeline_id: pipeline, start_listening: true } } } }));
   }
   _call(domain, service, data) { this._h.callService(domain, service, data); }
   _go(path) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
@@ -266,7 +290,8 @@ class DashPilotCard extends HTMLElement {
     const w = this._weather();
     return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
       <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${esc(time)}</div>`}<div class="date">${esc(date)}</div></div>
-        <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}</div></div>`;
+        <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
+        ${!title && this._pipeFor(null) ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>`;
   }
   _floorTabs() {
     const floors = this._home.floors.length ? this._home.floors : [{ floor_id: null, name: "" }];
@@ -387,7 +412,7 @@ class DashPilotCard extends HTMLElement {
     const moods = (moodSel?.attributes?.options || []).filter((o) => MOOD[o]);
     let html = `<div class="wrap room" style="--c:${n.glow}">
       <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
-      <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span><span class="circ ghost"></span></div>
+      <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
     if (r.lights.length) html += this._lightBlock(r, false);
@@ -418,6 +443,7 @@ class DashPilotCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._home) return;
+    this._loadPipelines();
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
     tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)}">${body}</div>`;
@@ -435,6 +461,7 @@ class DashPilotCard extends HTMLElement {
       const a = el.dataset.act, id = el.dataset.id;
       if (a === "room") this._go(`${this._base()}/${id}`);
       else if (a === "back") this._go(`${this._base()}/home`);
+      else if (a === "assist") this._assist(id);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -520,6 +547,10 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.mic{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;margin-top:10px;color:#05040b;
+  background:radial-gradient(circle at 35% 30%,#b7fff0,#7dffcf 45%,#6b4dff);box-shadow:0 0 22px rgba(125,255,207,.55),0 0 50px rgba(107,77,255,.35)}
+.mic ha-icon{--mdc-icon-size:24px}
+.mic-s{color:#7dffcf;border-color:rgba(125,255,207,.45);box-shadow:0 0 14px rgba(125,255,207,.3)}
 button.row{width:100%;text-align:left}
 /* room */
 .nav{display:flex;justify-content:space-between;align-items:center}
@@ -559,6 +590,7 @@ button.row{width:100%;text-align:left}
 .blinds button.on{background:var(--fg);color:var(--bg)}
 button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
 `;
+DashPilotCard._all = new Set();
 customElements.get("dash-pilot-card") || customElements.define("dash-pilot-card", DashPilotCard);
 
 // ---------- the dashboard strategy: views made from the areas ----------
