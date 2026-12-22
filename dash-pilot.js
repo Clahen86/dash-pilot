@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,9 +39,12 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
+const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
+  away: ["Ude", "Away"], summer: ["Sommer", "Summer"], fireplace: ["Brændeovn", "Fireplace"], night: ["Nat", "Night"], boost: ["Boost", "Boost"], eco: ["Eco", "Eco"],
+  sleep: ["Sove", "Sleep"], standby: ["Standby", "Standby"] };
 const MOOD = {
   cosy: { da: "Hygge", en: "Cosy", c: "#ffb35c" }, film: { da: "Film", en: "Film", c: "#7c6cf0" }, dinner: { da: "Middag", en: "Dinner", c: "#f4a259" },
   christmas: { da: "Jul", en: "Christmas", c: "#e5484d" }, bright: { da: "Klar", en: "Bright", c: "#fff2c6" }, night: { da: "Nat", en: "Night", c: "#5c7cfa" },
@@ -95,13 +98,14 @@ function buildHome(h) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, icon: a.icon, ...kindOf(a.name),
       lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], mood: null };
   }
-  const moods = [];
+  const moods = [], fans = [];
   for (const [id, e] of Object.entries(h.entities || {})) {
     if (e.hidden || e.entity_category) continue;
     const st = h.states[id];
     if (!st) continue;
     const domain = id.split(".")[0];
     if (domain === "select" && e.platform === "glow_pilot") { moods.push(id); continue; }
+    if (domain === "fan") { fans.push(id); continue; }  // ventilation: shown for the whole house
     const r = rooms[areaOf(h, id)];
     if (!r) continue;
     const d = dc(h, id);
@@ -135,7 +139,7 @@ function buildHome(h) {
   const floors = Object.values(h.floors || {}).filter((f) => list.some((r) => r.floor === f.floor_id))
     .map((f) => ({ ...f, name: f.name.charAt(0).toUpperCase() + f.name.slice(1) }))
     .sort((a, b) => (a.level != null && b.level != null ? a.level - b.level : 0) || rank(a) - rank(b) || busy(b) - busy(a));
-  return { rooms: list, floors };
+  return { rooms: list, floors, fans };
 }
 
 // ---------- the card ----------
@@ -378,12 +382,32 @@ class DashPilotCard extends HTMLElement {
       <div class="floors">${bar}</div>
       <div class="stack">${rooms.filter((r) => r.lights.length).map((r) => this._lightBlock(r, true)).join("")}</div></div>`;
   }
+  _ventBlock(fan) {
+    const t = this.t, h = this._h, s = this._st(fan); if (!s) return "";
+    const a = s.attributes, da = lang(h) === "da", on = s.state === "on";
+    const step = num(a.percentage_step) || 0, pct = num(a.percentage);
+    const levels = step >= 10 ? Math.round(100 / step) : 0, cur = pct != null && step ? Math.round(pct / step) : null;
+    // the unit's other sensors: humidity, outside air, filter left
+    const dev = h.entities?.[fan]?.device_id, sib = Object.keys(h.entities || {}).filter((id) => id.startsWith("sensor.") && h.entities[id].device_id === dev && !h.entities[id].hidden);
+    const find = (test) => sib.map((id) => this._st(id)).find((x) => x && test(x));
+    const hum = find((x) => x.attributes.device_class === "humidity" && num(x.state) != null);
+    const out = find((x) => x.attributes.device_class === "temperature" && /ude|outdoor|outside|udeluft/i.test(x.attributes.friendly_name || x.entity_id));
+    const filt = find((x) => /filter/i.test(x.attributes.friendly_name || x.entity_id) && ["d", "days", "dage"].includes(String(x.attributes.unit_of_measurement || "").toLowerCase()));
+    const stats = [hum && `<div><b>${Math.round(num(hum.state))} %</b><small>${t.hum}</small></div>`, out && `<div><b>${fmt(h, num(out.state))}°</b><small>${t.outside}</small></div>`,
+      filt && `<div><b>${Math.round(num(filt.state))}</b><small>${t.filter} · ${da ? "dage" : "days"}</small></div>`].filter(Boolean).join("");
+    const presets = (a.preset_modes || []).filter((m) => PRESET[m]);
+    return `<div class="card vent ${on ? "on" : ""}"><h3>${t.vent}<em>${esc(this._short(a.friendly_name || fan, ""))}</em></h3>
+      <div class="vrow"><button class="fanbtn ${on ? "on" : ""}" data-act="fan" data-id="${esc(fan)}" aria-label="${t.vent}"><ha-icon icon="mdi:fan"></ha-icon></button>
+        ${levels ? `<div class="lv">${Array.from({ length: levels }, (_, i) => `<button class="${on && cur === i + 1 ? "on" : ""}" data-act="fanlvl" data-id="${esc(fan)}" data-p="${(i + 1) * step}">${i + 1}</button>`).join("")}</div>` : ""}</div>
+      ${presets.length ? `<div class="chips">${presets.map((m) => `<button class="${a.preset_mode === m ? "on" : ""}" data-act="fanmode" data-id="${esc(fan)}" data-m="${m}">${PRESET[m][da ? 0 : 1]}</button>`).join("")}</div>` : ""}
+      ${stats ? `<div class="vstats">${stats}</div>` : ""}</div>`;
+  }
   _heatHtml() {
     const t = this.t, h = this._h, all = this._home.rooms;
     const withC = all.filter((r) => r.climate.length);
     const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
     return `<div class="wrap">${this._header(t.heat)}
-      <div class="stack">${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
+      <div class="stack">${(this._home.fans || []).map((f) => this._ventBlock(f)).join("")}${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
       ${temps.length ? `<div class="sec"><span>${t.temp}</span></div><div class="list">${temps.map((r) => { const n = this._roomNow(r); return `<button class="row" data-act="room" data-id="${esc(r.id)}"><ha-icon icon="${esc(r.icon)}"></ha-icon><b>${esc(r.name)}</b><small>${fmt(h, n.t)}°${n.hum != null ? ` · ${Math.round(n.hum)} %` : ""}</small></button>`; }).join("")}</div>` : ""}</div>`;
   }
   _energyHtml() {
@@ -462,6 +486,7 @@ class DashPilotCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._home) return;
+    window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
     const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), energy: () => this._energyHtml() }[this._c.mode]?.() ?? this._homeHtml();
     const tpl = document.createElement("template");
@@ -480,9 +505,12 @@ class DashPilotCard extends HTMLElement {
       const a = el.dataset.act, id = el.dataset.id;
       if (a === "room") this._go(`${this._base()}/${id}`);
       else if (a === "back") this._go(`${this._base()}/home`);
-      else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id);
+      else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
+      else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
+      else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
+      else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
       else if (a === "mood") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
@@ -566,6 +594,15 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.vrow{display:flex;align-items:center;gap:12px;margin-top:12px}
+.fanbtn{width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none}
+.fanbtn ha-icon{--mdc-icon-size:28px}.fanbtn.on{background:linear-gradient(135deg,#2bd6a2,#6b4dff);color:#05040b}
+.fanbtn.on ha-icon{animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.lv{flex:1;display:grid;grid-auto-flow:column;gap:6px}.lv button{height:44px;border-radius:14px;background:rgba(255,255,255,.07);text-align:center;font-weight:600}
+.lv button.on{background:#7dffcf;color:#05040b}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.chips button{padding:7px 12px;border-radius:14px;background:rgba(255,255,255,.07);font-size:12px}
+.chips button.on{background:rgba(125,255,207,.22);color:#7dffcf}
+.vstats{display:flex;gap:22px;margin-top:14px}.vstats b{font-size:22px;font-weight:300;display:block}.vstats small{font-size:10.5px;opacity:.65;letter-spacing:.08em;text-transform:uppercase}
 .mic{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:50%;margin-top:10px;color:#05040b;
   background:radial-gradient(circle at 35% 30%,#b7fff0,#7dffcf 45%,#6b4dff);box-shadow:0 0 22px rgba(125,255,207,.55),0 0 50px rgba(107,77,255,.35)}
 .mic ha-icon{--mdc-icon-size:24px}
@@ -617,27 +654,47 @@ customElements.get("dash-pilot-card") || customElements.define("dash-pilot-card"
 // Used by the card's mic and by any dashboard button: tap_action { action: fire-dom-event, dash_pilot: { voice: <area_id> } }.
 // A device in the room goes along, so "turn off the light" means that room (HA finds the area from the device) and
 // HA's own commands work without the AI service.
+// each design dresses the voice window its own way
+const VO_THEME = {
+  nordlys: "--bg1:rgba(107,77,255,.38);--bg2:rgba(5,4,11,.94);--fg:#f4f1ff;--a:#2bd6a2;--b:#6b4dff;--c:#ff4fb8;--core:radial-gradient(circle at 35% 30%,#fff,#b7fff0 30%,#6b4dff 75%)",
+  dybhav: "--bg1:rgba(0,163,196,.35);--bg2:rgba(1,8,18,.95);--fg:#e8f7ff;--a:#4ff2ff;--b:#0a3d7a;--c:#7d8bff;--core:radial-gradient(circle at 35% 30%,#fff,#9ff6ff 30%,#0a6aa8 75%)",
+  sol: "--bg1:rgba(255,111,145,.38);--bg2:rgba(26,11,18,.95);--fg:#fff3ea;--a:#ffd36b;--b:#ff6f91;--c:#a8418f;--core:radial-gradient(circle at 35% 30%,#fff,#ffe1a8 30%,#ff6f91 75%)",
+  paper: "--bg1:#fff;--bg2:#fff;--fg:#000;--a:#000;--b:#000;--c:#000;--core:#000",
+};
 const VO_STYLE = `
 :host{all:initial}
 *{box-sizing:border-box}button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 .vo{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:30px;text-align:center;
-  font-family:Inter,"Segoe UI",Roboto,system-ui,sans-serif;color:#f4f1ff;background:radial-gradient(80% 60% at 50% 40%,rgba(107,77,255,.35),rgba(5,4,11,.94));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+  font-family:Inter,"Segoe UI",Roboto,system-ui,sans-serif;color:var(--fg);background:radial-gradient(80% 60% at 50% 40%,var(--bg1),var(--bg2));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.wrapo{position:relative;width:230px;height:230px;display:grid;place-items:center}
+.bars{position:absolute;inset:0;pointer-events:none}
+.bars i{position:absolute;left:50%;top:50%;width:4px;height:22px;margin:-11px 0 0 -2px;border-radius:2px;background:linear-gradient(var(--a),var(--c));
+  transform:rotate(calc(var(--i) * 15deg)) translateY(-100px) scaleY(calc(.7 + var(--lvl,0) * var(--k)));opacity:.85;transition:transform .08s linear}
+.think .bars i,.reply .bars i{animation:wave 1.4s ease-in-out infinite;animation-delay:calc(var(--i) * -.06s)}
+@keyframes wave{50%{transform:rotate(calc(var(--i) * 15deg)) translateY(-100px) scaleY(1.1)}}
+.btns{display:flex;gap:12px}.btns button{padding:12px 22px;border-radius:22px;background:rgba(255,255,255,.12);font-size:15px;font-weight:600}
+.btns button.go{background:linear-gradient(90deg,var(--a),var(--b));color:#05040b}
+.vo.paper{font-family:"Helvetica Neue",Arial,sans-serif}
+.vo.paper .x,.vo.paper .btns button{background:#fff;border:3px solid #000;border-radius:14px;color:#000}.vo.paper .btns button.go{background:#000;color:#fff}
+.vo.paper .orb span{filter:none;background:repeating-conic-gradient(#000 0 10deg,#fff 10deg 20deg)}.vo.paper .orb::after{box-shadow:none}.vo.paper .bars i{background:#000;opacity:1}
 .x{position:absolute;top:calc(18px + env(safe-area-inset-top,0px));right:18px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:22px}
 .room{font-size:12px;letter-spacing:.24em;text-transform:uppercase;opacity:.7}
 .orb{width:150px;height:150px;border-radius:50%;position:relative;display:grid;place-items:center}
-.orb span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#2bd6a2,#6b4dff,#ff4fb8,#2bd6a2);filter:blur(16px);animation:spin 4s linear infinite}
-.orb::after{content:"";position:absolute;inset:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff,#b7fff0 30%,#6b4dff 75%);box-shadow:0 0 60px rgba(125,255,207,.6)}
-.listen .orb::after{animation:pulse 1.1s ease-in-out infinite}.think .orb span{animation-duration:1.2s}
+.orb span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,var(--a),var(--b),var(--c),var(--a));filter:blur(16px);animation:spin 4s linear infinite}
+.orb::after{content:"";position:absolute;inset:16px;border-radius:50%;background:var(--core);box-shadow:0 0 60px color-mix(in srgb,var(--a) 60%,transparent);transform:scale(calc(.92 + var(--lvl,0) * .25));transition:transform .08s linear}
+.think .orb span{animation-duration:1.2s}
 .error .orb span{background:conic-gradient(#ff6b6b,#ff4fb8,#ff6b6b)}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{transform:scale(.9)}}
 @media (prefers-reduced-motion:reduce){.orb span,.orb::after{animation:none!important}}
 .head{font-size:15px;opacity:.8}.heard{font-size:22px;font-weight:300;max-width:520px}.reply{font-size:19px;font-weight:500;max-width:520px;line-height:1.35}`;
 class DashPilotVoice extends HTMLElement {
-  static async open(hass, areaId, pipeline) {
+  static async open(hass, areaId, pipeline, design) {
     hass = hass || document.querySelector("home-assistant")?.hass;
     if (!hass) return;
     let el = document.querySelector("dash-pilot-voice");
     if (!el) { el = document.createElement("dash-pilot-voice"); document.body.appendChild(el); }
+    el._design = design || window.__dashPilotDesign || "nordlys";
+    el._args = [hass, areaId, pipeline];
     el.start(hass, areaId, pipeline);
   }
   async _pipeline(hass, room) {
@@ -653,13 +710,15 @@ class DashPilotVoice extends HTMLElement {
   _draw() {
     const v = this._v;
     if (!this.shadowRoot) { this.attachShadow({ mode: "open" }); this.shadowRoot.addEventListener("click", (e) => {
-      const a = e.target.closest("[data-a]")?.dataset.a; if (a === "x") this.close(); else if (a === "stop") this._finish?.(); }); }
+      const a = e.target.closest("[data-a]")?.dataset.a; if (a === "x") this.close(); else if (a === "stop") this._finish?.(); else if (a === "again") this.start(...this._args); }); }
     if (!v) { this.shadowRoot.innerHTML = ""; return; }
     const da = lang(this._hass) === "da";
-    const head = { listen: da ? "Jeg lytter …" : "Listening …", think: da ? "Et øjeblik …" : "One moment …", reply: "", error: da ? "Det gik ikke" : "That didn't work" }[v.state];
-    this.shadowRoot.innerHTML = `<style>${VO_STYLE}</style><div class="vo ${v.state}"><button class="x" data-a="x" aria-label="Luk">×</button>
-      ${v.room ? `<div class="room">${esc(v.room)}</div>` : ""}<button class="orb" data-a="stop" aria-label="Stop"><span></span></button>
-      <div class="head">${esc(head)}</div>${v.heard ? `<div class="heard">“${esc(v.heard)}”</div>` : ""}${v.reply ? `<div class="reply">${esc(v.reply)}</div>` : ""}</div>`;
+    const head = { listen: da ? "Jeg lytter …" : "Listening …", think: da ? "Et øjeblik …" : "One moment …", reply: "", error: da ? "Det forstod jeg ikke" : "I didn't get that" }[v.state];
+    const bars = Array.from({ length: 24 }, (_, i) => `<i style="--i:${i};--k:${(1.2 + Math.sin(i * 1.7) * .6).toFixed(2)}"></i>`).join("");
+    this.shadowRoot.innerHTML = `<style>${VO_STYLE}</style><div class="vo ${v.state} ${esc(this._design)}" style="${VO_THEME[this._design] || VO_THEME.nordlys}"><button class="x" data-a="x" aria-label="Luk">×</button>
+      ${v.room ? `<div class="room">${esc(v.room)}</div>` : ""}<div class="wrapo"><div class="bars">${bars}</div><button class="orb" data-a="stop" aria-label="Stop"><span></span></button></div>
+      <div class="head">${esc(head)}</div>${v.heard ? `<div class="heard">“${esc(v.heard)}”</div>` : ""}${v.reply ? `<div class="reply">${esc(v.reply)}</div>` : ""}
+      ${v.state === "error" ? `<div class="btns"><button class="go" data-a="again">${da ? "Prøv igen" : "Try again"}</button><button data-a="x">${da ? "Luk" : "Close"}</button></div>` : ""}</div>`;
   }
   close() { this._finish?.(); this._unsub?.(); this._v = null; this._draw(); }
   async start(hass, areaId, pipeline) {
@@ -687,6 +746,8 @@ class DashPilotVoice extends HTMLElement {
     proc.onaudioprocess = (ev) => {
       if (ended) return;
       const inp = ev.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), pcm = new Int16Array(n);
+      let sum = 0; for (let i = 0; i < inp.length; i += 4) sum += inp[i] * inp[i];
+      this.shadowRoot?.querySelector(".vo")?.style.setProperty("--lvl", Math.min(1, Math.sqrt(sum / (inp.length / 4)) * 6).toFixed(2));
       for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, inp[Math.floor(i * ratio)])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
       const bytes = new Uint8Array(pcm.buffer), msg = new Uint8Array(bytes.length + 1); msg.set(bytes, 1);
       if (handler == null) queue.push(msg); else { msg[0] = handler; conn.socket.send(msg); }
@@ -696,11 +757,18 @@ class DashPilotVoice extends HTMLElement {
     this._unsub = await conn.subscribeMessage((ev) => {
       const d = ev.data || {}; if (!this._v) return;
       if (ev.type === "run-start") { handler = d.runner_data?.stt_binary_handler_id; queue.forEach((m) => { m[0] = handler; conn.socket.send(m); }); queue.length = 0; }
-      else if (ev.type === "stt-vad-end" || ev.type === "stt-end") { this._finish(); if (d.stt_output) this._v.heard = d.stt_output.text; this._v.state = "think"; }
-      else if (ev.type === "intent-end") { const out = d.intent_output || {}; this._conv[areaId || "house"] = out.conversation_id; this._v.reply = out.response?.speech?.plain?.speech || ""; this._v.state = "reply"; }
+      else if (ev.type === "stt-vad-end" || ev.type === "stt-end") {
+        this._finish(); if (d.stt_output) this._v.heard = d.stt_output.text; this._v.state = "think";
+        if (ev.type === "stt-end" && !(d.stt_output?.text || "").trim()) this._v.state = "error";
+      }
+      else if (ev.type === "intent-end") {
+        const out = d.intent_output || {}; this._conv[areaId || "house"] = out.conversation_id;
+        this._v.reply = out.response?.speech?.plain?.speech || "";
+        this._v.state = out.response?.response_type === "error" ? "error" : "reply";
+      }
       else if (ev.type === "tts-end" && d.tts_output?.url) { try { new Audio(d.tts_output.url).play(); } catch (e) { /* no sound */ } }
       else if (ev.type === "error") { this._finish(); this._v.state = "error"; this._v.reply = d.message || d.code || ""; }
-      else if (ev.type === "run-end") { this._unsub?.(); setTimeout(() => { if (this._v && this._v.state !== "listen") this.close(); }, 6000); }
+      else if (ev.type === "run-end") { this._unsub?.(); setTimeout(() => { if (this._v && this._v.state === "reply") this.close(); }, 6000); }
       this._draw();
     }, { type: "assist_pipeline/run", start_stage: "stt", end_stage: "tts", input: { sample_rate: 16000 }, pipeline,
       conversation_id: this._conv[areaId || "house"] || null, ...(device ? { device_id: device } : {}) });
@@ -724,7 +792,7 @@ if (!window.__dashPilotVoice) {
 class DashPilotStrategy {
   static async generate(config, hass) {
     const design = config.design || "nordlys";
-    const { rooms } = buildHome(hass);
+    const { rooms, fans } = buildHome(hass);
     const da = lang(hass) === "da";
     const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...extra });
     return {
@@ -732,7 +800,7 @@ class DashPilotStrategy {
         { title: da ? "Hjem" : "Home", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
         { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
         ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
-        ...(rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
+        ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
     };
