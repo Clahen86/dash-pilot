@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.12.0";
+const VERSION = "0.12.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -99,7 +99,7 @@ function buildHome(h) {
   const rooms = {};
   for (const a of Object.values(h.areas || {})) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, icon: a.icon, ...kindOf(a.name),
-      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], mood: null };
+      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null };
   }
   const moods = [], fans = [], vacuums = [], machines = [];
   for (const [id, e] of Object.entries(h.entities || {})) {
@@ -137,6 +137,7 @@ function buildHome(h) {
       || moods.find((m) => m.startsWith(`select.glow_pilot_${s}_`)) || null;
   }
   const list = Object.values(rooms).filter((r) => r.lights.length || r.temp.length || r.climate.length || r.media.length || r.covers.length || r.occ.length);
+  const keep = (r) => !list.includes(r) && (r.machines.length || r.vacuums.length) && list.push(r);
   // ground floor first, the basement last (levels when set, else the name), then where most is going on
   const rank = (f) => { const n = fold(f.name); if (/(stue|ground|erdgeschoss|begane|bottenv|main)/.test(n)) return 0; if (/(kaelder|kjeller|basement|keller|kelder|source)/.test(n)) return 2; return 1; };
   // the floor where most is going on first (lights on, then rooms), so the home opens where people are
@@ -161,6 +162,15 @@ function buildHome(h) {
     const energy = ids.find((id) => dc(h, id) === "energy" && /heat|varme/.test(nm(id))) || ids.find((id) => dc(h, id) === "energy");
     meters.push({ supply, ret, flow, energy, name: h.devices?.[h.entities[supply].device_id]?.name || "" });
   }
+  // machines and robots in their rooms: a machine without a room of its own lives where its power meter is
+  const powerArea = (name) => {
+    const re = new RegExp(`(^|_)${name}(_|$)`);
+    const hit = Object.keys(h.entities || {}).find((id) => id.startsWith("sensor.") && dc(h, id) === "power" && re.test(id.split(".")[1]) && areaOf(h, id));
+    return hit ? areaOf(h, hit) : null;
+  };
+  for (const m of machines) { const a = areaOf(h, m) || powerArea(m.split(".")[1].replace(/_status$/, "")); if (rooms[a]) rooms[a].machines.push(m); }
+  for (const v of vacuums) { const a = areaOf(h, v); if (rooms[a]) rooms[a].vacuums.push(v); }
+  Object.values(rooms).forEach(keep);
   return { rooms: list, floors, fans, meters, vacuums, machines };
 }
 
@@ -379,7 +389,10 @@ class DashPilotCard extends HTMLElement {
     const { rooms, bar } = this._floorTabs();
     const tile = (r) => {
       const n = this._roomNow(r);
-      const sub = n.on ? (n.mood ? `${this._moodName(n.moodKey)} · ${t.lightsOn(n.on)}` : t.lightsOn(n.on)) : (n.hum != null && !r.lights.length ? `${Math.round(n.hum)} %` : n.occ ? t.someone : t.off);
+      let sub = n.on ? (n.mood ? `${this._moodName(n.moodKey)} · ${t.lightsOn(n.on)}` : t.lightsOn(n.on)) : (n.hum != null && !r.lights.length ? `${Math.round(n.hum)} %` : n.occ ? t.someone : t.off);
+      // a machine running in the room says so on its tile
+      const run = r.machines.map((m) => this._st(m)).find((x) => x?.state === "running");
+      if (run) { const ft = run.attributes.finish_time ? new Date(run.attributes.finish_time) : null; const left = ft && !isNaN(ft) ? Math.max(0, Math.round((ft - Date.now()) / 60000)) : null; sub = `${run.attributes.name || ""}${left != null ? ` · ${left} ${t.min}` : ""}`; }
       return `<button class="r ${n.on ? "on" : ""}" style="--c:${n.glow}" data-act="room" data-id="${esc(r.id)}">
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
@@ -531,7 +544,7 @@ class DashPilotCard extends HTMLElement {
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
     if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }, "ep");
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]"))
-      this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}) }, s.dataset.key);
+      this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}) }, s.dataset.key);
   }
   _embed(slot, tag, cfg, key) {
     if (!customElements.get(tag)) return;
@@ -572,6 +585,9 @@ class DashPilotCard extends HTMLElement {
         <div class="ctl"><button data-act="media" data-id="${esc(m)}" data-s="media_previous_track"><ha-icon icon="mdi:skip-previous"></ha-icon></button><button class="p" data-act="media" data-id="${esc(m)}" data-s="media_play_pause"><ha-icon icon="${playing ? "mdi:pause" : "mdi:play"}"></ha-icon></button><button data-act="media" data-id="${esc(m)}" data-s="media_next_track"><ha-icon icon="mdi:skip-next"></ha-icon></button></div></div></div>`;
     }
     for (const c of r.covers) html += this._coverBlock(c, r);
+    if (r.machines.length && customElements.get("appliance-watch-card"))
+      html += `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw:${esc(r.id)}" data-entities="${esc(r.machines.join(","))}" style="${tokenStyle(this._c.design)}"></div>`;
+    for (const v of r.vacuums) html += this._vacBlock(v);
     return html + `</div>`;
   }
   // ---- blinds and curtains: drawn as what they are; the kind is HA's own "show as" (device class), set from here ----
