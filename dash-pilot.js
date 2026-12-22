@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.11.1";
+const VERSION = "0.11.2";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -574,14 +574,16 @@ class DashPilotCard extends HTMLElement {
     if (/skodde|shutter|rolluik/.test(n)) return "shutter";
     return "roller";
   }
-  _coverArt(kind, pos, tilt) {
+  _coverArt(kind, pos, tilt, turnOnly) {
     const cover = Math.max(0, Math.min(100, 100 - (pos ?? 0))) / 100;  // how much of the window is covered
     const W = 120, H = 86, x0 = 8, y0 = 8, w = W - 16, h = H - 16, sun = this._st("sun.sun")?.state === "above_horizon";
     let art = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="4" fill="url(#sky)"/>`;
     if (kind === "vertical") {
       // vertical slats: they gather at the side when open, and turn (tilt 100 = open, edge on)
-      const n = 12, gap = w / n, shown = Math.max(1, Math.round(n * Math.max(.15, cover))), turn = tilt == null ? .55 : 1 - tilt / 100;
-      for (let i = 0; i < shown; i++) { const sw = Math.max(1.2, gap * .9 * turn + .8); art += `<rect x="${x0 + i * (cover < .15 ? 2.2 : gap) + (gap - sw) / 2}" y="${y0}" width="${sw}" height="${h}" rx="1" fill="var(--c)" opacity=".9"/>`; }
+      // blinds that only turn (no sideways run): always across the window, the position is how far they are turned
+      const n = 12, gap = w / n, shown = turnOnly ? n : Math.max(1, Math.round(n * Math.max(.15, cover))),
+        turn = turnOnly ? Math.max(.08, cover) : tilt == null ? .55 : 1 - tilt / 100;
+      for (let i = 0; i < shown; i++) { const sw = Math.max(1.2, gap * .9 * turn + .8); art += `<rect x="${x0 + i * (!turnOnly && cover < .15 ? 2.2 : gap) + (gap - sw) / 2}" y="${y0}" width="${sw}" height="${h}" rx="1" fill="var(--c)" opacity=".9"/>`; }
       art += `<rect x="${x0}" y="${y0 - 2}" width="${w}" height="3" rx="1.5" fill="rgba(255,255,255,.75)"/>`;
     } else if (kind === "curtain") {
       const half = (w / 2) * Math.max(.12, cover);
@@ -618,11 +620,13 @@ class DashPilotCard extends HTMLElement {
     const pos = num(a.current_position) ?? (s.state === "open" ? 100 : s.state === "closed" ? 0 : null);
     const tilt = num(a.current_tilt_position), canPos = (f & 4) !== 0, canTilt = (f & 128) !== 0;
     const pick = this._kindOpen === c;
+    const turnOnly = kind === "vertical" && !canTilt;  // the lamellas only turn: open / close, not up / down
+    const da = lang(this._h) === "da", up = turnOnly ? (da ? "Åbn" : "Open") : t.up, down = turnOnly ? (da ? "Luk" : "Close") : t.down;
     return `<div class="card cov" style="--c:${({ curtain: "#c9a27e", vertical: "#ece6da", roller: "#d8d2c8", venetian: "#e6e1d8", shutter: "#8d97a8" })[kind]}">
       <h3>${esc(this._short(a.friendly_name || c, r.name))}<button class="kind" data-act="kind" data-id="${esc(c)}">${esc(t.kinds[kind])} ▾</button></h3>
       ${pick ? `<div class="chips"><span class="ask">${esc(t.kindAsk)}</span>${Object.keys(t.kinds).map((k) => `<button class="${k === kind ? "on" : ""}" data-act="setkind" data-id="${esc(c)}" data-k="${k}">${esc(t.kinds[k])}</button>`).join("")}</div>` : ""}
-      <div class="covrow">${this._coverArt(kind, pos, tilt)}
-        <div class="covctl"><div class="blinds"><button data-act="cover" data-id="${esc(c)}" data-s="open_cover">${t.up}</button><button data-act="cover" data-id="${esc(c)}" data-s="stop_cover">${t.stop}</button><button data-act="cover" data-id="${esc(c)}" data-s="close_cover">${t.down}</button></div>
+      <div class="covrow">${this._coverArt(kind, pos, tilt, turnOnly)}
+        <div class="covctl"><div class="blinds"><button data-act="cover" data-id="${esc(c)}" data-s="open_cover">${up}</button><button data-act="cover" data-id="${esc(c)}" data-s="stop_cover">${t.stop}</button><button data-act="cover" data-id="${esc(c)}" data-s="close_cover">${down}</button></div>
           ${canPos ? `<label class="rng"><span>${pos ?? "–"} %</span><input type="range" min="0" max="100" value="${pos ?? 0}" data-act="covpos" data-id="${esc(c)}" aria-label="${esc(a.friendly_name || c)}"></label>` : ""}
           ${canTilt ? `<label class="rng"><span>${t.tilt} ${tilt ?? "–"} %</span><input type="range" min="0" max="100" value="${tilt ?? 0}" data-act="covtilt" data-id="${esc(c)}" aria-label="${t.tilt}"></label>` : ""}</div></div></div>`;
   }
