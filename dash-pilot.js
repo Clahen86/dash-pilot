@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -187,9 +187,24 @@ class DashPilotCard extends HTMLElement {
     const n = fold(room.name);
     return (p.pipelines.filter((x) => fold(x.name).includes(n)).sort((a, b) => a.name.length - b.name.length)[0])?.id || null;
   }
-  _assist(pipeline) {
-    this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true,
-      detail: { action: "tap", config: { tap_action: { action: "assist", pipeline_id: pipeline, start_listening: true } } } }));
+  // HA's own Assist window: through a hidden button card, which runs HA's action handling itself (a plain
+  // "hass-action" event isn't picked up everywhere, e.g. in the companion app's panel views)
+  async _assist(pipeline) {
+    const tap = { action: "assist", pipeline_id: pipeline, start_listening: true };
+    try {
+      const helpers = await window.loadCardHelpers();
+      const el = helpers.createCardElement({ type: "button", tap_action: tap, show_name: false, show_icon: false });
+      await customElements.whenDefined("hui-button-card");
+      el.hass = this._h;
+      el.style.display = "none";
+      this.shadowRoot.appendChild(el);
+      await el.updateComplete;
+      if (typeof el._handleAction === "function") el._handleAction({ detail: { action: "tap" } });
+      else throw new Error("no handler");
+      setTimeout(() => el.remove(), 2000);
+      return;
+    } catch (e) { /* fall back to the event */ }
+    this.dispatchEvent(new CustomEvent("hass-action", { bubbles: true, composed: true, detail: { action: "tap", config: { tap_action: tap } } }));
   }
   _call(domain, service, data) { this._h.callService(domain, service, data); }
   _go(path) { history.pushState(null, "", path); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); }
