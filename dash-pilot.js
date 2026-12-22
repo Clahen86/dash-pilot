@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.15.2";
+const VERSION = "0.16.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -107,7 +107,7 @@ function dc(h, id) { return h.states[id]?.attributes?.device_class; }
 function buildHome(h) {
   const rooms = {};
   for (const a of Object.values(h.areas || {})) {
-    rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, icon: a.icon, ...kindOf(a.name),
+    rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, ...kindOf(a.name), ...(a.icon ? { icon: a.icon } : {}),
       lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null };
   }
   const moods = [], fans = [], vacuums = [], machines = [], meals = [];
@@ -212,6 +212,27 @@ function tokenStyle(design) {
     `--dp-line:${t.line}`, `--dp-radius:${t.radius}`, "--dp-shadow:none", `--dp-base:${t.base}`, `--dp-corner:${t.corner}`, `--dp-accent-fill:${t.fill}`, `--dp-accent-glow:${t.glow}`].join(";");
 }
 
+// ---------- the owner's own layout (edit mode): order, hidden rooms, own name / colour / icon, chosen people ----------
+// Kept in the dashboard's own config (strategy.layout), so the whole family sees the same.
+function applyLayout(home, layout) {
+  const L = layout || {}, own = L.rooms || {};
+  for (const r of home.rooms) {
+    const o = own[r.id] || {};
+    if (o.name) r.name = o.name;
+    if (o.color) r.c = o.color;
+    if (o.icon) r.icon = o.icon;
+    r.hidden = (L.hidden || []).includes(r.id);
+  }
+  if (Array.isArray(L.order) && L.order.length) {
+    const pos = (id) => { const i = L.order.indexOf(id); return i < 0 ? 1e6 : i; };
+    home.rooms.sort((a, b) => pos(a.id) - pos(b.id));
+  }
+  return home;
+}
+const PALETTE = ["#ffb35c", "#ff7a59", "#ff5c8a", "#b59bff", "#7c6cf0", "#5ac8fa", "#7fe0ff", "#4cd28a", "#9ccc3d", "#ffd36b", "#c9a27e", "#94a3b8"];
+const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "mdi:pot-steam-outline", "mdi:table-chair", "mdi:shower-head", "mdi:toilet",
+  "mdi:door-open", "mdi:stairs", "mdi:washing-machine", "mdi:desk", "mdi:palette", "mdi:dumbbell", "mdi:sprout-outline", "mdi:teddy-bear", "mdi:hanger", "mdi:garage", "mdi:home-outline"];
+
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
   connectedCallback() { DashPilotCard._all.add(this); }
@@ -228,7 +249,7 @@ class DashPilotCard extends HTMLElement {
     const first = !this._h;
     this._h = h;
     if (first || !this._home || h.entities !== this._ents || h.areas !== this._areas) {
-      this._ents = h.entities; this._areas = h.areas; this._home = buildHome(h);
+      this._ents = h.entities; this._areas = h.areas; this._home = applyLayout(buildHome(h), this._c.layout);
     }
     const s = this._signature();
     if (s !== this._sig) { this._sig = s; this._render(); }
@@ -331,9 +352,12 @@ class DashPilotCard extends HTMLElement {
     return `${greet}. ${bits.length ? bits.join(", ") + ` ${t.and} ` + last : last.charAt(0).toUpperCase() + last.slice(1)}.`;
   }
   _people() {
-    // only people in use: a person nobody knows where is (a tablet, a car's tracker) is left out
-    return Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && !["unknown", "unavailable"].includes(s.state))
-      .map((s) => ({ name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
+    // the people the owner chose (persons or a phone), else every person in use - one nobody knows where is is left out
+    const chosen = (this._draft || this._c.layout || {}).people;
+    const list = Array.isArray(chosen) ? chosen.map((id) => this._h.states[id]).filter(Boolean)
+      : Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && !["unknown", "unavailable"].includes(s.state));
+    return list
+      .map((s) => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
         where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }));
   }
   _weather() {
@@ -396,7 +420,9 @@ class DashPilotCard extends HTMLElement {
   }
   _homeHtml() {
     const t = this.t, h = this._h;
-    const { rooms, bar } = this._floorTabs();
+    if (this._editing) return this._editHtml();
+    const { rooms: all, bar } = this._floorTabs();
+    const rooms = all.filter((r) => !r.hidden);
     const tile = (r) => {
       const n = this._roomNow(r);
       let sub = n.on ? (n.mood ? `${this._moodName(n.moodKey)} · ${t.lightsOn(n.on)}` : t.lightsOn(n.on)) : (n.hum != null && !r.lights.length ? `${Math.round(n.hum)} %` : n.occ ? t.someone : t.off);
@@ -407,13 +433,69 @@ class DashPilotCard extends HTMLElement {
         <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
+    const canEdit = h.user?.is_admin && this._dashPath();
     return `<div class="wrap home">${this._header()}
+      ${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._mealLine()}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
       <div class="floors">${bar}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
     </div>`;
+  }
+  // ---- edit mode ----
+  _dashPath() { const p = location.pathname.split("/").filter(Boolean)[0]; return p && p !== "lovelace" ? p : (this._c.layout_dashboard || null); }
+  _editHtml() {
+    const t = this.t, h = this._h, dk = da(h), d = this._draft;
+    const { rooms, bar } = this._floorTabs();
+    const order = (r) => { const i = d.order.indexOf(r.id); return i < 0 ? 1e6 : i; };
+    const list = [...rooms].sort((a, b) => order(a) - order(b));
+    const tile = (r) => {
+      const o = d.rooms[r.id] || {}, hidden = d.hidden.includes(r.id), c = o.color || r.c0 || r.c;
+      return `<div class="r edit ${hidden ? "gone" : ""} ${this._drag === r.id ? "dragging" : ""}" style="--c:${c}" data-room="${esc(r.id)}">
+        <div class="hd"><ha-icon icon="${esc(o.icon || r.icon)}"></ha-icon><span class="grip" data-grip="${esc(r.id)}"><ha-icon icon="mdi:drag"></ha-icon></span></div>
+        <div><div class="n">${esc(o.name || r.name)}</div>
+        <div class="etools"><button data-act="ehide" data-id="${esc(r.id)}" aria-label="${dk ? "Skjul" : "Hide"}"><ha-icon icon="${hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></button>
+          <button data-act="estyle" data-id="${esc(r.id)}" aria-label="${dk ? "Farve og ikon" : "Colour and icon"}"><ha-icon icon="mdi:palette-outline"></ha-icon></button></div></div></div>`;
+    };
+    // people: every person and every phone (a device tracker that knows where it is)
+    const cands = Object.values(h.states).filter((s) => s.entity_id.startsWith("person.") || (s.entity_id.startsWith("device_tracker.") && s.attributes.source_type === "gps"));
+    const chosen = Array.isArray(d.people) ? d.people : this._people().map((p) => p.id);
+    const sheet = this._styleFor ? (() => {
+      const r = this._home.rooms.find((x) => x.id === this._styleFor), o = d.rooms[r.id] || {};
+      return `<div class="sheet"><div class="sh"><b>${esc(o.name || r.name)}</b><button data-act="estyle" data-id="">${dk ? "Luk" : "Close"}</button></div>
+        <label class="nm">${dk ? "Navn" : "Name"}<input data-ename="${esc(r.id)}" value="${esc(o.name || r.name)}"></label>
+        <div class="pal">${PALETTE.map((c) => `<button class="${(o.color || r.c) === c ? "on" : ""}" style="--c:${c}" data-act="ecolor" data-id="${esc(r.id)}" data-c="${c}"></button>`).join("")}</div>
+        <div class="ics">${ICONS.map((i) => `<button class="${(o.icon || r.icon) === i ? "on" : ""}" data-act="eicon" data-id="${esc(r.id)}" data-i="${i}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</div></div>`;
+    })() : "";
+    return `<div class="wrap home editing">${this._header()}
+      <div class="say small">${dk ? "Træk rummene på plads. Tryk på øjet for at skjule et rum, og på paletten for farve, ikon og navn." : "Drag the rooms into place. Tap the eye to hide a room, the palette for colour, icon and name."}</div>
+      <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
+      <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
+      <div class="floors">${bar}</div>
+      <div class="rooms">${list.map(tile).join("")}</div>
+      ${sheet}
+      <div class="ebar"><button data-act="ereset">${dk ? "Nulstil" : "Reset"}</button><button data-act="ecancel">${dk ? "Fortryd" : "Cancel"}</button><button class="go" data-act="esave">${dk ? "Færdig" : "Done"}</button></div></div>`;
+  }
+  _startEdit() {
+    const L = this._c.layout || {};
+    this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
+      people: Array.isArray(L.people) ? [...L.people] : null };
+    for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
+    this._editing = true; this._sig = null; this._render();
+  }
+  async _saveEdit(reset) {
+    const path = this._dashPath();
+    const d = this._draft, layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}) };
+    try {
+      const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
+      if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
+      const strategy = { ...cfg.strategy }; if (layout) strategy.layout = layout; else delete strategy.layout;
+      await this._h.callWS({ type: "lovelace/config/save", url_path: path, config: { ...cfg, strategy } });
+      this._c = { ...this._c, layout };  // the dashboard reloads with it; until then this card shows it
+      this._home = applyLayout(buildHome(this._h), layout);
+    } catch (e) { console.warn("Dash Pilot: could not save the layout", e); }
+    this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render();
   }
   _peopleRow() {
     return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
@@ -875,6 +957,18 @@ class DashPilotCard extends HTMLElement {
       else if (a === "toggle") this._call("light", "toggle", { entity_id: id });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
+      else if (a === "edit") this._startEdit();
+      else if (a === "ecancel") { this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render(); }
+      else if (a === "esave") this._saveEdit(false);
+      else if (a === "ereset") this._saveEdit(true);
+      else if (a === "ehide") { const H = new Set(this._draft.hidden); H.has(id) ? H.delete(id) : H.add(id); this._draft.hidden = [...H]; this._sig = null; this._render(); }
+      else if (a === "estyle") { this._styleFor = id || null; this._sig = null; this._render(); }
+      else if (a === "ecolor") { (this._draft.rooms[id] = this._draft.rooms[id] || {}).color = el.dataset.c; this._sig = null; this._render(); }
+      else if (a === "eicon") { (this._draft.rooms[id] = this._draft.rooms[id] || {}).icon = el.dataset.i; this._sig = null; this._render(); }
+      else if (a === "eperson") {
+        const cur = Array.isArray(this._draft.people) ? this._draft.people : this._people().map((p) => p.id);
+        this._draft.people = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; this._sig = null; this._render();
+      }
       else if (a === "meal") this._savePrefs({ meal_plan: id });
       else if (a === "mealedit") { this._mealEdit = !this._mealEdit; this._sig = null; this._render(); }
       else if (a === "mealhide") { const hid = new Set(DashPilotCard._prefs?.meal_hidden || []); hid.has(id) ? hid.delete(id) : hid.add(id); this._savePrefs({ meal_hidden: [...hid] }); }
@@ -921,9 +1015,26 @@ class DashPilotCard extends HTMLElement {
       else this._call("light", "turn_on", { entity_id: r.lights, brightness_pct: v });
     });
     this.shadowRoot.addEventListener("input", (ev) => {
-      const el = ev.target; if (el.dataset?.act !== "bri") return;
+      const el = ev.target;
+      if (el.dataset?.ename && this._draft) { (this._draft.rooms[el.dataset.ename] = this._draft.rooms[el.dataset.ename] || {}).name = el.value; return; }
+      if (el.dataset?.act !== "bri") return;
       const box = el.parentElement; box.querySelector("i").style.width = el.value + "%"; box.querySelector("span").textContent = el.value + " %";
     });
+    // edit mode: drag a room by its grip (finger or mouse); it swaps with the room under the pointer
+    this.shadowRoot.addEventListener("pointerdown", (ev) => {
+      const g = ev.target.closest?.("[data-grip]"); if (!g || !this._editing) return;
+      ev.preventDefault(); this._drag = g.dataset.grip; g.setPointerCapture?.(ev.pointerId); this._sig = null; this._render();
+    });
+    this.shadowRoot.addEventListener("pointermove", (ev) => {
+      if (!this._drag) return;
+      const over = this.shadowRoot.elementFromPoint(ev.clientX, ev.clientY)?.closest?.("[data-room]");
+      const to = over?.dataset.room; if (!to || to === this._drag) return;
+      const o = this._draft.order, i = o.indexOf(this._drag), j = o.indexOf(to);
+      if (i < 0 || j < 0) return;
+      o.splice(i, 1); o.splice(j, 0, this._drag); this._sig = null; this._render();
+    });
+    const drop = () => { if (this._drag) { this._drag = null; this._sig = null; this._render(); } };
+    this.shadowRoot.addEventListener("pointerup", drop); this.shadowRoot.addEventListener("pointercancel", drop);
     // the clock moves even when nothing else changes
     this._tick = setInterval(() => { if (this.isConnected) { this._sig = null; this._render(); } }, 30000);
   }
@@ -990,6 +1101,20 @@ ha-icon{--mdc-icon-size:21px}
 .lnk{font-size:14px;letter-spacing:.02em;text-transform:none;font-weight:600;opacity:1}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
+.pen{position:absolute;top:14px;right:50%;transform:translateX(50%);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);opacity:.55;z-index:2;--mdc-icon-size:18px}
+.editing .r.edit{outline:2px dashed rgba(255,255,255,.35);outline-offset:-5px;touch-action:none}
+.r.edit.gone{opacity:.35}.r.edit.dragging{transform:scale(1.06) rotate(-2deg);box-shadow:0 18px 40px rgba(0,0,0,.5);z-index:3}
+.grip{cursor:grab;opacity:.8;padding:2px}.etools{display:flex;gap:6px;margin-top:6px}.etools button{width:32px;height:32px;border-radius:10px;background:rgba(0,0,0,.35);display:grid;place-items:center;--mdc-icon-size:17px}
+.say.small{font-size:14px;opacity:.85}
+.ppick{position:relative}.ppick button{background:rgba(255,255,255,.07)}.ppick button.on{background:rgba(125,255,207,.22);color:#7dffcf}
+.sheet{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:5;padding:16px;border-radius:24px;background:rgba(18,15,34,.97);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sh b{font-size:17px}
+.nm{display:flex;flex-direction:column;gap:6px;font-size:12px;opacity:.85}.nm input{font:inherit;font-size:15px;color:var(--fg);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pal{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.pal button{width:34px;height:34px;border-radius:50%;background:var(--c)}.pal button.on{outline:3px solid #fff;outline-offset:2px}
+.ics{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.ics button{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.07);display:grid;place-items:center}.ics button.on{background:rgba(125,255,207,.25);color:#7dffcf}
+.ebar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;padding:8px;border-radius:22px;background:rgba(18,15,34,.95);border:1px solid var(--line)}
+.ebar button{height:46px;border-radius:16px;background:rgba(255,255,255,.08);font-weight:600;text-align:center}.ebar button.go{background:linear-gradient(135deg,#2bd6a2,#6b4dff);color:#05040b}
+.editing{padding-bottom:110px}
 .meal{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;margin:-4px 0 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:left}
 .meal .mi{font-size:22px}.meal small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}.meal b{font-weight:600;font-size:14.5px}
 .meal em{margin-left:auto;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap}
@@ -1245,7 +1370,8 @@ class DashPilotStrategy {
     const design = config.design || "nordlys";
     const { rooms, fans, vacuums, machines, meals } = buildHome(hass);
     const da = lang(hass) === "da";
-    const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...extra });
+    const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...(config.layout ? { layout: config.layout } : {}), ...extra });
+    applyLayout({ rooms }, config.layout);
     return {
       views: [
         { title: da ? "Hjem" : "Home", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
