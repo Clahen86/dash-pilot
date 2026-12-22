@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.23.0";
+const VERSION = "0.24.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -502,7 +502,7 @@ class DashPilotCard extends HTMLElement {
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
-    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
+    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div><div class="aur"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>${!title && this._c.design === "sol" ? this._sunArc() : ""}
       <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}${this._c.design === "sol" && !title && w ? `<span class="dwx"><ha-icon icon="${WXI[w.cond] || "mdi:weather-partly-cloudy"}"></ha-icon>${w.t != null ? Math.round(w.t) + "° " : ""}${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}</span>` : ""}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) && this._c.design !== "sol" ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>
@@ -747,7 +747,7 @@ class DashPilotCard extends HTMLElement {
     const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => esc(p.value)).join("").trim(), ap = parts.find((p) => p.type === "dayPeriod")?.value;
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
     const hr = now.getHours(), dim = hr >= 23 || hr < 6;
-    return `<div class="saver ${dim ? "dim" : ""}" data-act="wake"><div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+    return `<div class="saver ${dim ? "dim" : ""}" data-act="wake"><div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div><div class="aur"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>
       <div class="sv"><div class="stime">${time}${ap ? `<small>${esc(ap)}</small>` : ""}</div><div class="sdate">${esc(date)}${w?.t != null ? ` · ${Math.round(w.t)}°` : ""}</div>
       <div class="ssay">${this._sentence()}</div></div></div>`;
   }
@@ -1124,7 +1124,7 @@ class DashPilotCard extends HTMLElement {
     const moodSel = this._st(r.mood);
     const moods = (moodSel?.attributes?.options || []).filter((o) => MOOD[o]);
     let html = `<div class="wrap room ${this._arr?.room === r.id ? "arranging" : ""}" style="--c:${n.glow}">
-      <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+      <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div><div class="aur"><i class="c1"></i><i class="c2"></i><i class="c3"></i></div>
       <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" data-room="${esc(r.id)}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;
@@ -1587,6 +1587,34 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{filter:blur(48px) saturate(.55) brightness(.7)}
 .wx-fog .sky{filter:blur(60px) saturate(.35) brightness(.9)}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
+/* Nordlys: real aurora curtains - rays hanging down, green below and violet above, waving slowly; stars behind at night */
+.aur{display:none}
+.d-nordlys .aur{display:block;position:absolute;left:-30px;right:-30px;top:-30px;height:380px;pointer-events:none;overflow:hidden;z-index:-1;opacity:.7;
+  -webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+.d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
+.d-nordlys .aur::before{content:"";position:absolute;inset:0;opacity:.0;transition:opacity 2s;
+  background-image:radial-gradient(circle,#fff 0 1px,transparent 1.4px),radial-gradient(circle,rgba(255,255,255,.7) 0 .8px,transparent 1.2px);
+  background-size:97px 83px,53px 61px;background-position:11px 7px,31px 23px}
+.d-nordlys.sun-night .aur::before,.d-nordlys.sun-low .aur::before{opacity:.55}
+.d-nordlys .aur i{position:absolute;display:block;left:-12%;width:124%;border-radius:50% 50% 0 0/100% 100% 0 0;filter:blur(2.5px);transform-origin:50% 100%;
+  -webkit-mask-image:radial-gradient(70% 100% at 50% 100%,#000 35%,transparent 75%);mask-image:radial-gradient(70% 100% at 50% 100%,#000 35%,transparent 75%)}
+.d-nordlys .aur .c1{top:30px;height:230px;animation:curtain 14s ease-in-out infinite alternate;
+  background:repeating-linear-gradient(90deg,rgba(5,4,11,.75) 0 2px,transparent 2px 6px,rgba(5,4,11,.45) 6px 8px,transparent 8px 13px),
+    linear-gradient(0deg,transparent 0%,rgba(60,255,170,.9) 12%,rgba(125,255,207,.5) 40%,rgba(107,77,255,.25) 75%,transparent 100%)}
+.d-nordlys .aur .c2{top:-10px;height:200px;opacity:.55;animation:curtain2 19s ease-in-out infinite alternate;
+  background:repeating-linear-gradient(90deg,rgba(5,4,11,.7) 0 3px,transparent 3px 10px),
+    linear-gradient(0deg,transparent 0%,rgba(107,77,255,.7) 25%,rgba(255,79,184,.3) 65%,transparent 100%)}
+.d-nordlys .aur .c3{top:120px;height:200px;opacity:.6;animation:curtain 23s ease-in-out infinite alternate-reverse;
+  background:repeating-linear-gradient(90deg,rgba(5,4,11,.5) 0 2px,transparent 2px 6px),
+    linear-gradient(0deg,transparent 0%,rgba(125,255,207,.7) 25%,rgba(43,214,162,.3) 60%,transparent 100%)}
+@keyframes curtain{0%{transform:translateX(-7%) skewX(-16deg) scaleY(.9)}50%{transform:translateX(2%) skewX(-6deg) scaleY(1.06)}100%{transform:translateX(8%) skewX(-12deg) scaleY(.95)}}
+@keyframes curtain2{0%{transform:translateX(6%) skewX(10deg) scaleY(1)}100%{transform:translateX(-6%) skewX(-4deg) scaleY(.88)}}
+.d-nordlys.sun-day .aur{opacity:.28}.d-nordlys.sun-night .aur{opacity:.85}
+.d-nordlys.sun-night .sky,.d-nordlys.sun-low .sky{opacity:.6}
+.d-nordlys .say,.d-nordlys .time,.d-nordlys .date{text-shadow:0 1px 14px rgba(5,4,11,.55)}
+.d-nordlys.sun-night .aur i{filter:blur(2px) brightness(1.15)}
+.d-nordlys .room .aur .c1{background:repeating-linear-gradient(90deg,rgba(5,4,11,.45) 0 2px,transparent 2px 7px),linear-gradient(0deg,transparent,color-mix(in srgb,var(--c) 70%,transparent) 25%,rgba(107,77,255,.35) 75%,transparent)}
+@media (prefers-reduced-motion:reduce){.d-nordlys .aur i{animation:none}}
 /* Nordlys through the day: faint by day, the aurora flares and dances at night */
 .d-nordlys.sun-day{background:#0a0c18}.d-nordlys.sun-day .sky{opacity:.42}
 .d-nordlys.sun-night .sky{filter:blur(42px) saturate(1.35) brightness(1.12)}

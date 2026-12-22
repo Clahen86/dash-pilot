@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.24.0 – 2026-12-22
+- Aurora looks like a real aurora: glowing curtains with rays hanging down, green below and violet above, waving slowly, with stars behind them at night - faint by day
+- Horizon: the clock stands on the horizon at every screen width, the weather sits under it beside the date, and the microphone is in the top left corner
+
 ## 0.23.0 – 2026-12-22
 - The home page follows the day: in the morning the weather and cheap power, in the evening one tap for Cosy or Film in the living room, and at night open windows and doors, an unlocked door and "Turn off 5 lights". Dinner shows from midday to evening, and a finished machine says so
 - The sky follows the real weather: rain, snow, clouds, fog and a storm's flashes. Sunset takes its colours from where the sun really is, from a light day sky to a deep night
