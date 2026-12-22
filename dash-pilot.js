@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 
 // ---------- small helpers ----------
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
@@ -28,7 +28,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -39,7 +39,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 const PRESET = { automatic: ["Automatisk", "Automatic"], auto: ["Automatisk", "Automatic"], manual: ["Manuel", "Manual"], week_program: ["Ugeprogram", "Week program"],
@@ -139,7 +139,24 @@ function buildHome(h) {
   const floors = Object.values(h.floors || {}).filter((f) => list.some((r) => r.floor === f.floor_id))
     .map((f) => ({ ...f, name: f.name.charAt(0).toUpperCase() + f.name.slice(1) }))
     .sort((a, b) => (a.level != null && b.level != null ? a.level - b.level : 0) || rank(a) - rank(b) || busy(b) - busy(a));
-  return { rooms: list, floors, fans };
+  // heat meters (district heating): a device with both a supply and a return temperature
+  const byDev = {};
+  for (const [id, e] of Object.entries(h.entities || {})) {
+    if (!id.startsWith("sensor.") || !e.device_id || e.hidden) continue;
+    (byDev[e.device_id] = byDev[e.device_id] || []).push(id);
+  }
+  const meters = [];
+  const nm = (id) => fold(`${id} ${h.states[id]?.attributes?.friendly_name || ""}`);
+  for (const ids of Object.values(byDev)) {
+    const temp = ids.filter((id) => dc(h, id) === "temperature" && !/avg|month|year|maaned|aar|min_|max_/.test(nm(id)));
+    const supply = temp.find((id) => /supply|forward|fremloeb|frem\b|flow_temp|temperature_1/.test(nm(id)));
+    const ret = temp.find((id) => /return|retur/.test(nm(id)));
+    if (!supply || !ret) continue;
+    const flow = ids.find((id) => /flow/.test(nm(id)) && !/avg|min|max|month|year/.test(nm(id)) && /l\/h|m³\/h|m3\/h/.test(String(h.states[id]?.attributes?.unit_of_measurement || "")));
+    const energy = ids.find((id) => dc(h, id) === "energy" && /heat|varme/.test(nm(id))) || ids.find((id) => dc(h, id) === "energy");
+    meters.push({ supply, ret, flow, energy, name: h.devices?.[h.entities[supply].device_id]?.name || "" });
+  }
+  return { rooms: list, floors, fans, meters };
 }
 
 // ---------- the card ----------
@@ -402,12 +419,28 @@ class DashPilotCard extends HTMLElement {
       ${presets.length ? `<div class="chips">${presets.map((m) => `<button class="${a.preset_mode === m ? "on" : ""}" data-act="fanmode" data-id="${esc(fan)}" data-m="${m}">${PRESET[m][da ? 0 : 1]}</button>`).join("")}</div>` : ""}
       ${stats ? `<div class="vstats">${stats}</div>` : ""}</div>`;
   }
+  _meterBlock(m) {
+    const t = this.t, h = this._h, v = (id) => num(this._st(id)?.state);
+    const sup = v(m.supply), ret = v(m.ret); if (sup == null || ret == null) return "";
+    const dT = sup - ret;
+    let flow = v(m.flow); const fu = String(this._st(m.flow)?.attributes?.unit_of_measurement || "");
+    if (flow != null && /m/.test(fu)) flow *= 1000;  // m³/h to l/h
+    const kw = flow != null ? flow * dT * 1.163 / 1000 : null;  // water: 1.163 Wh per litre and degree
+    const good = dT >= 30;
+    const bar = Math.max(0, Math.min(1, dT / 50));
+    return `<div class="card dh"><h3>${t.dh}<em>${good ? t.coolGood : t.coolLow}</em></h3>
+      <div class="pipes"><div class="pipe hot"><small>${t.supply}</small><b>${fmt(h, sup)}°</b></div>
+        <div class="cool"><div class="cbar"><i style="width:${Math.round(bar * 100)}%;background:${good ? "#7dffcf" : "#ffd36b"}"></i></div><small>${t.cool} <b>${fmt(h, dT)}°</b></small></div>
+        <div class="pipe cold"><small>${t.ret}</small><b>${fmt(h, ret)}°</b></div></div>
+      <div class="vstats">${kw != null ? `<div><b>${fmt(h, kw)} kW</b><small>${t.power}</small></div>` : ""}${flow != null ? `<div><b>${Math.round(flow)} l/h</b><small>${t.flow}</small></div>` : ""}</div></div>`;
+  }
   _heatHtml() {
     const t = this.t, h = this._h, all = this._home.rooms;
     const withC = all.filter((r) => r.climate.length);
     const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
     return `<div class="wrap">${this._header(t.heat)}
-      <div class="stack">${(this._home.fans || []).map((f) => this._ventBlock(f)).join("")}${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
+      ${this._st("sensor.varmepilot")?.attributes?.sentence ? `<div class="say">${esc(this._st("sensor.varmepilot").attributes.sentence)}</div>` : ""}
+      <div class="stack">${(this._home.meters || []).map((m) => this._meterBlock(m)).join("")}${(this._home.fans || []).map((f) => this._ventBlock(f)).join("")}${withC.map((r) => this._heatBlock(r, true)).join("")}</div>
       ${temps.length ? `<div class="sec"><span>${t.temp}</span></div><div class="list">${temps.map((r) => { const n = this._roomNow(r); return `<button class="row" data-act="room" data-id="${esc(r.id)}"><ha-icon icon="${esc(r.icon)}"></ha-icon><b>${esc(r.name)}</b><small>${fmt(h, n.t)}°${n.hum != null ? ` · ${Math.round(n.hum)} %` : ""}</small></button>`; }).join("")}</div>` : ""}</div>`;
   }
   _energyHtml() {
@@ -595,6 +628,12 @@ ha-icon{--mdc-icon-size:21px}
 .pill{display:inline-block;margin-left:8px;padding:6px 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);font-size:13px;vertical-align:middle}
 .slot{position:relative}
 .vrow{display:flex;align-items:center;gap:12px;margin-top:12px}
+.pipes{display:flex;align-items:center;gap:12px;margin-top:14px}
+.pipe{flex:none;width:86px;padding:10px;border-radius:18px;text-align:center}.pipe b{display:block;font-size:24px;font-weight:300}.pipe small{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
+.pipe.hot{background:linear-gradient(160deg,rgba(255,122,89,.45),rgba(255,122,89,.12));box-shadow:0 0 22px rgba(255,122,89,.25)}
+.pipe.cold{background:linear-gradient(160deg,rgba(91,143,255,.45),rgba(91,143,255,.12))}
+.cool{flex:1;text-align:center}.cbar{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:8px}.cbar i{display:block;height:100%;border-radius:4px}
+.cool small{font-size:12px;opacity:.85}.cool b{font-size:16px}
 .fanbtn{width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.08);display:grid;place-items:center;flex:none}
 .fanbtn ha-icon{--mdc-icon-size:28px}.fanbtn.on{background:linear-gradient(135deg,#2bd6a2,#6b4dff);color:#05040b}
 .fanbtn.on ha-icon{animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
