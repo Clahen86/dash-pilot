@@ -495,7 +495,7 @@ class DashPilotCard extends HTMLElement {
       const short = (n) => n.replace(/\s*(affald|waste|bin|collection|m[üu]ll|afval|avfall)$/i, "").replace(/(affald|waste)$/i, "").replace(/^(.)/, (c) => c.toUpperCase()).trim() || n;
       const when = d0 <= 0 ? (dk ? "I dag" : "Today") : d0 === 1 ? (dk ? "I morgen" : "Tomorrow") : (dk ? `Om ${d0} dage` : `In ${d0} days`);
       const names = same.slice(0, 2).map((x) => esc(short(x.name))).join(", "), more = due.length - Math.min(2, same.length);
-      out.push(chip("mdi:trash-can-outline", `${when}: ${names}${more > 0 ? ` <em class="ncm">+${more}</em>` : ""}`, "", d0 <= 1 ? 'data-soon="1"' : ""));
+      out.push(chip("mdi:trash-can-outline", `${when}: ${names}${more > 0 ? ` <em class="ncm">+${more}</em>` : ""}`, "waste", d0 <= 1 ? 'data-soon="1"' : ""));
     }
     const bd = this._birthday(); if (bd) out.push(chip("mdi:cake-variant", `${dk ? "Tillykke" : "Happy birthday"} · ${esc(bd)}`));
     if (P === "morning" && w) out.push(chip(WXI[w.cond] || "mdi:weather-partly-cloudy", `${w.t != null ? Math.round(w.t) + "° · " : ""}${esc(ws && h.formatEntityState ? h.formatEntityState(ws) : w.cond)}`));
@@ -610,7 +610,7 @@ class DashPilotCard extends HTMLElement {
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
       ${this._discoverLink()}
-    </div>${arr ? this._arrDone() : ""}</div>`;
+    </div>${arr ? this._arrDone() : ""}${this._wasteSheet()}</div>`;
   }
   _arrDone() { return `<button class="arrdone" data-act="arrdone">${da(this._h) ? "Færdig" : "Done"}</button>`; }
   // ---- Opdag ----
@@ -850,9 +850,23 @@ class DashPilotCard extends HTMLElement {
     const tm = (e) => e.allDay ? (dk ? "Hele dagen" : "All day") : at(e).toLocaleTimeString(h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" });
     return `<div class="card agenda"><h3>${tomorrowView ? (dk ? "I morgen" : "Tomorrow") : (dk ? "I dag" : "Today")}</h3>${rows.slice(0, 6).map((e) => `<div class="ag"><span class="agt">${esc(tm(e))}</span><span class="agn">${esc(e.title)}</span>${e.who ? `<span class="agw">${esc(e.who)}</span>` : ""}</div>`).join("")}</div>`;
   }
+  // tap the bin chip: every kind and when it's picked up, the nearest first
+  _wasteSheet() {
+    if (!this._wasteOpen) return "";
+    const h = this._h, dk = da(h), list = this._waste();
+    const when = (d) => d <= 0 ? (dk ? "I dag" : "Today") : d === 1 ? (dk ? "I morgen" : "Tomorrow") : (dk ? `Om ${d} dage` : `In ${d} days`);
+    const date = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" }); };
+    const icon = (n) => /mad|food|bio|organic|rest/i.test(n) ? "mdi:food-apple-outline" : /pap|papir|paper|card/i.test(n) ? "mdi:package-variant" : /plast/i.test(n) ? "mdi:bottle-soda-outline"
+      : /glas|metal|glass/i.test(n) ? "mdi:bottle-wine-outline" : /farlig|hazard|kemi|chemic/i.test(n) ? "mdi:biohazard" : /tekstil|textile|tøj|cloth/i.test(n) ? "mdi:tshirt-crew-outline" : /have|garden|grøn/i.test(n) ? "mdi:leaf" : "mdi:trash-can-outline";
+    // (the page is a container, so "fixed" would mean the whole long page: placed where the screen is now instead)
+    const off = this._box ? Math.max(0, -this._box.getBoundingClientRect().top) : 0;
+    return `<div class="sheet wsheet" data-act="wclose" style="top:${Math.round(off)}px"><div class="wbox"><div class="sh"><b>${dk ? "Skrald" : "Bins"}</b><button data-act="wclose">${dk ? "Luk" : "Close"}</button></div>
+      ${list.map((x) => `<div class="wrow ${x.days <= 1 ? "soon" : ""}"><span class="wic"><ha-icon icon="${icon(x.name)}"></ha-icon></span><span class="wn"><b>${esc(x.name)}</b><small>${esc(date(x.days))}</small></span><span class="wd">${esc(when(x.days))}</span></div>`).join("")}</div></div>`;
+  }
   _waste() {
     const h = this._h, out = [];
-    const WASTE = /affald|waste|garbage|refuse|bin|skrald|rest|mad|pap|papir|plast|glas|metal|bio|recycl|tekstil|textile|m[üu]ll|abfall|afval|sopor|avfall|tømning|toemning/i;
+    // only sensors that are about waste themselves - not a filter's "remaining life" or a "rest" of something else
+    const WASTE = /affald|waste|garbage|refuse|_bin_|bin_day|skrald|recycl|m[üu]ll|abfall|afval|sopor|avfall|t[øo]mning|renovation|wheelie/i;
     for (const st of Object.values(h.states)) {
       if (!st.entity_id.startsWith("sensor.")) continue;
       const plat = h.entities?.[st.entity_id]?.platform || "", a = st.attributes, nm = `${st.entity_id} ${a.friendly_name || ""}`;
@@ -1520,6 +1534,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "fanlvl") this._call("fan", "set_percentage", { entity_id: id, percentage: parseFloat(el.dataset.p) });
       else if (a === "fanmode") this._call("fan", "set_preset_mode", { entity_id: id, preset_mode: el.dataset.m });
       else if (a === "lock") this._call("lock", "lock", { entity_id: id.split(",") });
+      else if (a === "waste") { this._wasteOpen = true; this._sig = null; this._render(); }
+      else if (a === "wclose") { if (ev.target.closest(".wbox") && !ev.target.closest("button[data-act='wclose']")) return; this._wasteOpen = false; this._sig = null; this._render(); }
       else if (a === "script") { this._call("script", "turn_on", { entity_id: id }); el.classList.add("ran"); setTimeout(() => el.classList.remove("ran"), 1200); }
       else if (a === "src") this._call("media_player", "select_source", { entity_id: id, source: el.dataset.s });
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
@@ -1759,6 +1775,16 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .agt{flex:none;width:72px;font-variant-numeric:tabular-nums;opacity:.7;font-size:13px}.agn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agw{flex:none;font-size:11.5px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--dp-accent,#7dffcf) 18%,transparent);color:var(--dp-accent,#7dffcf)}
 .d-paper .agw{background:#000;color:#fff}
+/* the bins sheet */
+.wsheet{position:absolute;left:0;right:0;bottom:auto;height:100vh;z-index:70;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:0;border:0;border-radius:0;max-height:none}
+.wbox{width:100%;max-width:560px;background:var(--dp-panel,#14121f);border:1px solid var(--line);border-radius:26px 26px 0 0;padding:18px 18px 28px;max-height:75vh;overflow:auto;
+  background:linear-gradient(var(--card),var(--card)),var(--bg,#05040b)}
+.wrow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.wrow:first-of-type{border-top:0}
+.wic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--card);--mdc-icon-size:20px;flex:none}
+.wrow.soon .wic{background:color-mix(in srgb,var(--dp-accent,#7dffcf) 22%,transparent);color:var(--dp-accent,#7dffcf)}
+.wn{flex:1;min-width:0}.wn b{display:block;font-size:14px;font-weight:600}.wn small{display:block;font-size:12px;opacity:.6;margin-top:2px}
+.wd{font-size:13px;opacity:.85;flex:none}.wrow.soon .wd{color:var(--dp-accent,#7dffcf);opacity:1;font-weight:600}
+.d-paper .wbox{background:#fff;border:3px solid #000}.d-paper .wrow.soon .wic{background:#000;color:#fff}.d-paper .wrow.soon .wd{color:#000}
 /* bins due soon: a gentle pulse */
 .nc[data-soon] ha-icon{animation:soon 1.6s ease-in-out infinite}.ncm{font-style:normal;opacity:.6;margin-left:2px}@keyframes soon{50%{opacity:.35}}
 /* a room's shortcuts */
