@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.6";
+const VERSION = "0.30.7";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1554,7 +1554,7 @@ class DashPilotCard extends HTMLElement {
     const moodSel = this._st(r.mood);
     const moods = (moodSel?.attributes?.options || []).filter((o) => MOOD[o]);
     let html = `<div class="wrap room ${this._arr?.room === r.id ? "arranging" : ""}" style="--c:${n.glow}">
-      <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}
+      <div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}${this._wxHtml()}
       <div class="nav"><button class="circ" data-act="back"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span></span>${this._pipeFor(r) ? `<button class="circ mic-s" data-act="assist" data-id="${esc(this._pipeFor(r))}" data-room="${esc(r.id)}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : `<span class="circ ghost"></span>`}</div>
       <div class="hero"><h1>${esc(r.name)}</h1><div class="sub">${this._roomFlags(r)}${r.occ.length ? `<span>${n.occ ? "● " + t.someone : t.nobody}</span>` : ""}${r.lights.length ? `<span>${esc(t.lamps(n.on, n.n))}</span>` : ""}</div>
       <div class="stats">${n.t != null ? `<div><b>${fmt(h, n.t)}°</b><small>${t.temp}</small></div>` : ""}${n.hum != null ? `<div><b>${Math.round(n.hum)} %</b><small>${t.hum}</small></div>` : ""}${n.co2 != null ? `<div><b>${Math.round(n.co2)}</b><small>ppm CO₂</small></div>` : ""}</div></div>`;

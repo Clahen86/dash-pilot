@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.7 – 2026-12-23
+- The rain and snow are back in the rooms (they build their own heading, and 0.30.5 only gave the weather to the shared one)
+
 ## 0.30.6 – 2026-12-23
 - The raindrops are soft again, as they were before 0.30.5 - the rain keeps falling
 
