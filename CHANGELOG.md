@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.0 – 2026-12-23
+- Weather drawn like weather apps do: rain and snow on one small canvas at the top of the page, only while it can be seen, and standing still while you scroll - no more stutter when scrolling back up, in every design
+- The aurora is alive again: each curtain fades between three wave shapes while it sways, lifts and falls - and stands still while you scroll
+
 ## 0.28.4 – 2026-12-23
 - Smoother when scrolling back up to the top: rain and snow now only fill the top of the page, in much smaller layers
 

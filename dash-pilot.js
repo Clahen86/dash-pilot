@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.28.4";
+const VERSION = "0.29.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -16,28 +16,63 @@ const DEF_IMG = {
 };
 // Rain: a tile of drops of different lengths and strengths, slanting a little with the wind - three layers of it at
 // different sizes and speeds give depth. Moved with transform only (no repaint), so scrolling stays smooth.
-// Snow: soft flakes of different sizes in a tile; three layers drift down at their own pace, swaying a little - moved
-// with transform only, like the rain
-const SNOW_BG = (() => {
-  let r = 11; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  let d = "<defs><radialGradient id='f'><stop offset='0' stop-color='#fff' stop-opacity='.95'/><stop offset='.55' stop-color='#fff' stop-opacity='.6'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></radialGradient></defs>";
-  for (let i = 0; i < 34; i++) d += `<circle cx='${(rnd() * 300).toFixed(1)}' cy='${(rnd() * 300).toFixed(1)}' r='${(1.2 + rnd() * 2.6).toFixed(2)}' fill='url(%23f)' opacity='${(.45 + rnd() * .55).toFixed(2)}'/>`;
-  return `background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>${d}</svg>`).replace(/'/g, "%27").replace(/%2523/g, "%23")}')`;
-})();
-const RAIN_BG = (() => {
-  // a raindrop as the eye sees it falling: a thin streak, faint at its tail and brightest at its head (motion blur) -
-  // short and faint far away, long and a little wider close by
-  const tile = (seed, n, lo, hi, w, op) => {
-    let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-    let d = "<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#dfeeff' stop-opacity='0'/><stop offset='.7' stop-color='#e8f2ff' stop-opacity='.55'/><stop offset='1' stop-color='#ffffff' stop-opacity='.95'/></linearGradient></defs>";
-    for (let i = 0; i < n; i++) {
-      const x = rnd() * 300, y = rnd() * 300, l = lo + rnd() * (hi - lo), ww = w * (.7 + rnd() * .6), o = (op * (.55 + rnd() * .45)).toFixed(2);
-      d += `<path d='M${x.toFixed(1)} ${y.toFixed(1)} L${(x + ww / 2).toFixed(2)} ${(y + l - ww / 2).toFixed(1)} Q${x.toFixed(1)} ${(y + l + ww / 2).toFixed(1)} ${(x - ww / 2).toFixed(2)} ${(y + l - ww / 2).toFixed(1)} Z' fill='url(%23g)' opacity='${o}'/>`;
+// Rain and snow: drawn on ONE small canvas at the top of the page (like weather apps do) - only while it can be seen,
+// at about 30 frames a second, and standing still while the page is scrolled (it moves on when you let go). Big
+// moving layers had to be made ready all at once when scrolling back to the top, and it stuttered there.
+class WeatherCanvas {
+  constructor(cv, kind) {
+    this.cv = cv; this.kind = kind; this.ctx = cv.getContext("2d"); this.parts = []; this.last = 0; this.on = false;
+    this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.io = new IntersectionObserver((e) => { this.seen = e[0]?.isIntersecting; if (this.seen) this.go(); }, { threshold: 0 });
+    this.io.observe(cv);
+    this.sprites = kind === "snow" ? [3, 5, 8].map((r) => { const c = document.createElement("canvas"); c.width = c.height = r * 4; const x = c.getContext("2d"), g = x.createRadialGradient(r * 2, r * 2, 0, r * 2, r * 2, r * 2);
+      g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(.45, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4); return c; }) : null;
+  }
+  size() {
+    const d = Math.min(2, devicePixelRatio || 1), w = Math.round(this.cv.clientWidth * d), h = Math.round(this.cv.clientHeight * d);
+    if (!w || !h) return false;
+    if (w !== this.cv.width || h !== this.cv.height) { this.cv.width = w; this.cv.height = h; this.d = d; this.seed(); }
+    return true;
+  }
+  seed() {
+    const W = this.cv.width, H = this.cv.height, d = this.d, heavy = this.kind === "storm";
+    // three depths: far (small, faint, slow) to near (long, clear, fast)
+    const depths = this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 520, heavy ? 70 : 50], [.7, 760, heavy ? 46 : 32], [1, 1050, heavy ? 22 : 14]];
+    const per = (W / d) * (H / d) / 120000;
+    this.parts = depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
+      l: (this.kind === "snow" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
+  }
+  go() { if (this.on || !this.seen || document.hidden) return; this.on = true; requestAnimationFrame((t) => this.frame(t)); }
+  stop() { this.on = false; this.io.disconnect(); }
+  frame(t) {
+    if (!this.cv.isConnected) { this.stop(); return; }
+    if (!this.seen || document.hidden) { this.on = false; return; }
+    requestAnimationFrame((n) => this.frame(n));
+    if (this.last && t - this.last < 32) return;  // about 30 a second
+    const dt = Math.min(.05, (t - (this.last || t)) / 1000); this.last = t;
+    if ((DashPilotCard._busyUntil || 0) > Date.now()) return;  // scrolling: the weather stands still
+    if (!this.size()) return;
+    const c = this.ctx, W = this.cv.width, H = this.cv.height, wind = .16;
+    c.clearRect(0, 0, W, H);
+    for (const p of this.parts) {
+      if (!this.still) { p.y += p.v * dt; p.x -= (this.kind === "snow" ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt); }
+      if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
+      if (p.x < -40) p.x += W + 80;
+      const fade = Math.max(0, 1 - Math.max(0, p.y / H - .35) / .6);  // gone towards the bottom of the top area
+      if (fade <= 0) continue;
+      if (this.kind === "snow") {
+        const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
+      } else {
+        // a falling drop: a faint tail and a bright head
+        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.6 + p.z * .9) * this.d;
+        c.lineWidth = w; c.lineCap = "round";
+        c.globalAlpha = p.a * fade * .45; c.strokeStyle = "#d6e8ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
+        c.globalAlpha = p.a * fade; c.strokeStyle = "#f2f8ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+      }
     }
-    return `background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>${d}</svg>`).replace(/'/g, "%27").replace(/%2523/g, "%23")}')`;
-  };
-  return [tile(7, 70, 6, 14, .9, .55), tile(13, 44, 14, 28, 1.2, .75), tile(29, 22, 30, 52, 1.7, .9)];
-})();
+    c.globalAlpha = 1;
+  }
+}
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -117,9 +152,10 @@ const AURORA = (() => {
   };
   const C1 = ["#b8ffe1", "#5dffb0", "#2bd6a2", "#2bd6a2", "#4fb3c9", "#6b4dff", "#8a5cff"], C2 = ["#9d7bff", "#8a5cff", "#c056e0", "#ff4fb8"];
   const img = (cls, url) => `<img class="${cls}" src="${url}" alt="" decoding="async">`;
+  // three shapes per curtain, faded into one another in turn while the curtain sways and lifts: the waves seem to change
   return `<div class="aur" data-keep data-key="aur" aria-hidden="true">
-    ${img("cur2 a", pic("M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", 14, 7, C2))}${img("cur2 b", pic("M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", 14, 7, C2))}
-    ${img("cur1 a", pic("M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", 18, 8, C1))}${img("cur1 b", pic("M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", 18, 8, C1))}</div>`;
+    <div class="cw2">${img("cur2 a", pic("M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", 14, 7, C2))}${img("cur2 b", pic("M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", 14, 7, C2))}${img("cur2 c", pic("M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 14, 7, C2))}</div>
+    <div class="cw1">${img("cur1 a", pic("M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", 18, 8, C1))}${img("cur1 b", pic("M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", 18, 8, C1))}${img("cur1 c", pic("M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 18, 8, C1))}</div></div>`;
 })();
 const WXI = { sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", cloudy: "mdi:weather-cloudy",
   rainy: "mdi:weather-rainy", pouring: "mdi:weather-pouring", snowy: "mdi:weather-snowy", "snowy-rainy": "mdi:weather-snowy-rainy", fog: "mdi:weather-fog",
@@ -397,9 +433,10 @@ class DashPilotCard extends HTMLElement {
     if (DashPilotCard._scrollWatched) return;
     DashPilotCard._scrollWatched = true;
     const busy = () => {
+      if (!((DashPilotCard._busyUntil || 0) > Date.now())) DashPilotCard._all.forEach((c) => c._box?.classList.add("scrolling"));
       DashPilotCard._busyUntil = Date.now() + 350;
       clearTimeout(DashPilotCard._busyT);
-      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => c._pending && c._soon()), 380);
+      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => { c._box?.classList.remove("scrolling"); if (c._pending) c._soon(); }), 380);
     };
     for (const ev of ["scroll", "wheel", "touchmove"]) window.addEventListener(ev, busy, { passive: true, capture: true });
     window.addEventListener("touchend", busy, { passive: true, capture: true });
@@ -1617,13 +1654,15 @@ class DashPilotCard extends HTMLElement {
     // the stylesheet is read ONCE for every Dash Pilot card (a shared sheet): a room opened no longer parses it again
     const shared = DashPilotCard._sheet();
     if (shared && !this.shadowRoot.adoptedStyleSheets.includes(shared)) this.shadowRoot.adoptedStyleSheets = [...this.shadowRoot.adoptedStyleSheets, shared];
-    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" ? `<i class="rl r1" style="${RAIN_BG[0]}"></i><i class="rl r2" style="${RAIN_BG[1]}"></i><i class="rl r3" style="${RAIN_BG[2]}"></i>` : wx === "snow" ? `<i class="sl s1" style="${SNOW_BG}"></i><i class="sl s2" style="${SNOW_BG}"></i><i class="sl s3" style="${SNOW_BG}"></i>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
+    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" || wx === "snow" ? `<canvas class="wxc" data-keep data-key="wxc-${wx}" data-kind="${wx}"></canvas>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
     if (!mounted) { style ? this.shadowRoot.prepend(style, box) : this.shadowRoot.prepend(box); this._box = box; }
     else morph(this._box, box);
     this._mountEp();
+    const cv = this._box.querySelector(".wxc");
+    if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
     if (!this._idleT && !this._idle) this._idleArm();
   }
 
@@ -1992,40 +2031,27 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .d-paper .nc{background:#fff;border:2px solid #000}.d-paper .nc ha-icon{color:#000}
 /* the real weather on the sky */
 .wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-/* the weather layers are kept small (only the top of the page, a little wider than the screen): big moving layers
-   were made ready all at once when scrolling back up to the top, and it stuttered there */
-.wx-rain .wxfx,.wx-storm .wxfx{height:min(100%,560px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 35%,transparent 92%);mask-image:linear-gradient(#000 0,#000 35%,transparent 92%)}
-.rl{position:absolute;left:-20%;right:-20%;top:-460px;height:calc(100% + 460px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
-.rl.r1{background-size:220px 220px;opacity:.5;animation:rainf 1.6s linear infinite}
-.rl.r2{background-size:300px 300px;opacity:.65;animation:rainm 1.05s linear infinite}
-.rl.r3{background-size:460px 460px;opacity:.45;animation:rainn .72s linear infinite}
-@keyframes rainf{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,220px,0)}}
-@keyframes rainm{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,300px,0)}}
-@keyframes rainn{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,460px,0)}}
-.wx-storm .rl.r2{animation-duration:.8s}.wx-storm .rl.r3{animation-duration:.55s;opacity:.7}
-.wx-snow .wxfx{height:min(100%,560px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 35%,transparent 88%);mask-image:linear-gradient(#000 0,#000 35%,transparent 88%)}
-.sl{position:absolute;left:-6%;right:-6%;top:-480px;height:calc(100% + 480px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
-.sl.s1{background-size:170px 170px;opacity:.5;animation:snowf 22s linear infinite}
-.sl.s2{background-size:300px 300px;opacity:.8;animation:snowm 14s linear infinite}
-.sl.s3{background-size:480px 480px;opacity:.75;filter:blur(1px);animation:snown 9s linear infinite}
-@keyframes snowf{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(12px,85px,0)}100%{transform:translate3d(0,170px,0)}}
-@keyframes snowm{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(-18px,150px,0)}100%{transform:translate3d(0,300px,0)}}
-@keyframes snown{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(26px,240px,0)}100%{transform:translate3d(0,480px,0)}}
+.wx-rain .wxfx,.wx-storm .wxfx,.wx-snow .wxfx{height:min(100%,560px);contain:strict}
+.wxc{position:absolute;inset:0;width:100%;height:100%;display:block}
 .wx-storm .wxfx::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
 @keyframes flash{0%,93%,97%,100%{opacity:0}94%{opacity:.18}96%{opacity:.08}}
 .wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{opacity:.38}
 .wx-fog .sky{opacity:.3}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
-@media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after,.rl,.sl{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
 /* Nordlys: the aurora (AURORA) - soft wavy curtains behind the text, stronger at night, stars behind it */
 .aur{display:none}
 .d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;opacity:.75;contain:strict}
-.aur img{position:absolute;inset:0;width:100%;height:100%;will-change:transform,opacity;backface-visibility:hidden}
-.aur .cur1.a{animation:aur1 26s ease-in-out infinite alternate}.aur .cur1.b{animation:aur1 26s ease-in-out infinite alternate,aurx 17s ease-in-out infinite alternate}
-.aur .cur2.a{animation:aur2 34s ease-in-out infinite alternate;opacity:.7}.aur .cur2.b{animation:aur2 34s ease-in-out infinite alternate,aurx 23s ease-in-out infinite alternate-reverse}
-@keyframes aur1{from{transform:translate3d(-18px,0,0) scaleY(1)}to{transform:translate3d(18px,-8px,0) scaleY(1.1)}}
-@keyframes aur2{from{transform:translate3d(16px,0,0) scaleY(1.05)}to{transform:translate3d(-16px,6px,0) scaleY(.95)}}
-@keyframes aurx{from{opacity:0}to{opacity:.9}}
-@media (prefers-reduced-motion:reduce){.aur img{animation:none!important}}
+.aur .cw1,.aur .cw2{position:absolute;inset:0;will-change:transform}
+.aur img{position:absolute;inset:0;width:100%;height:100%;will-change:opacity;backface-visibility:hidden;opacity:0}
+.aur .cw1{animation:aur1 19s ease-in-out infinite alternate}.aur .cw2{animation:aur2 25s ease-in-out infinite alternate;opacity:.75}
+.aur .cw1 img{animation:aurf 15s ease-in-out infinite}.aur .cw2 img{animation:aurf 21s ease-in-out infinite}
+.aur .cw1 .b{animation-delay:-5s}.aur .cw1 .c{animation-delay:-10s}.aur .cw2 .b{animation-delay:-7s}.aur .cw2 .c{animation-delay:-14s}
+@keyframes aur1{0%{transform:translate3d(-30px,4px,0) scaleY(.92)}50%{transform:translate3d(6px,-12px,0) scaleY(1.18)}100%{transform:translate3d(30px,0,0) scaleY(1)}}
+@keyframes aur2{0%{transform:translate3d(26px,0,0) scaleY(1.08)}50%{transform:translate3d(-8px,10px,0) scaleY(.9)}100%{transform:translate3d(-26px,-6px,0) scaleY(1.14)}}
+@keyframes aurf{0%,100%{opacity:1}28%{opacity:1}42%,86%{opacity:0}}
+/* while the page is scrolled the sky stands still: the phone only scrolls */
+.dp.scrolling .aur .cw1,.dp.scrolling .aur .cw2,.dp.scrolling .aur img,.dp.scrolling .sky i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.aur img,.aur .cw1,.aur .cw2{animation:none!important}.aur .a{opacity:1}}
 .d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
 .d-nordlys .wrap::before{content:"";position:absolute;inset:0 0 auto 0;height:380px;z-index:-3;pointer-events:none;opacity:0;transition:opacity 2s;
   background-image:radial-gradient(circle,#fff 0 1px,transparent 1.4px),radial-gradient(circle,rgba(255,255,255,.7) 0 .8px,transparent 1.2px);
