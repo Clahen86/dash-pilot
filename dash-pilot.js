@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.6";
+const VERSION = "0.30.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -560,7 +560,7 @@ class DashPilotCard extends HTMLElement {
       const a = this._st(l).attributes;
       if (Array.isArray(a.rgb_color)) { glow = `rgb(${a.rgb_color.join(",")})`; break; }
     }
-    return { on: on.length, n: r.lights.length, t, hum, co2, occ, moodKey, mood, glow: r.ownColor ? r.c : glow || r.c, color: r.c };
+    return { on: on.length, n: r.lights.filter((l) => this._st(l) && this._st(l).state !== "unavailable").length, t, hum, co2, occ, moodKey, mood, glow: r.ownColor ? r.c : glow || r.c, color: r.c };
   }
   _moodName(k) { const m = MOOD[k]; return m ? (m[lang(this._h)] || m.en) : k; }
 
@@ -1083,7 +1083,22 @@ class DashPilotCard extends HTMLElement {
       <div class="slider"><i style="width:${bri}%"></i><span>${n.on ? bri + " %" : t.off}</span><b>${kel ? `${kel} K · ${kel < 3300 ? t.warm : t.cold}` : ""}</b>
       <input type="range" min="0" max="100" value="${bri}" data-act="bri" data-area="${esc(r.id)}" aria-label="${esc(r.name)}"></div>
       ${moods.length ? `<div class="moods">${moods.map((k) => `<button class="m ${moodSel.state === k ? "on" : ""}" style="--mc:${MOOD[k].c}" data-act="mood" data-id="${esc(r.mood)}" data-opt="${k}"><span class="d"></span>${esc(this._moodName(k))}</button>`).join("")}</div>` : ""}
-      <div class="lamps">${r.lights.map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<button class="lamp ${o ? "" : "off"}" data-act="toggle" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button>`; }).join("")}</div></div>`;
+      <div class="lamps">${r.lights.filter((l) => this._st(l) && this._st(l).state !== "unavailable").map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<button class="lamp ${o ? "" : "off"}" data-act="toggle" data-lamp="${esc(l)}" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button>`; }).join("")}</div>${this._lampOpen && r.lights.includes(this._lampOpen) ? this._lampSheet(r, this._lampOpen) : ""}</div>`;
+  }
+  // One lamp's own controls - held a finger on it: brightness, warmth, colour and its effects (Twinkly, WLED)
+  _lampSheet(r, l) {
+    const s = this._st(l); if (!s || s.state === "unavailable") return "";
+    const a = s.attributes || {}, dk = lang(this._h) === "da", modes = a.supported_color_modes || [], on = s.state === "on";
+    const bri = on ? Math.max(1, Math.round((num(a.brightness) ?? 255) / 2.55)) : 0;
+    const col = modes.some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m)), ct = modes.includes("color_temp"), dim = modes.some((m) => m !== "onoff");
+    const fx = (a.effect_list || []).filter((e) => !["off", "none", "solid", "static"].includes(String(e).toLowerCase())).slice(0, 30);
+    const SW = [[255, 147, 41], [255, 197, 143], [255, 255, 255], [255, 60, 40], [255, 0, 120], [140, 60, 255], [40, 120, 255], [40, 220, 120]];
+    return `<div class="lsheet"><div class="sh"><b>${esc(this._short(a.friendly_name || l, r.name))}</b><button data-act="lampx">${dk ? "Luk" : "Close"}</button></div>
+      ${dim ? `<div class="slider"><i style="width:${bri}%"></i><span>${on ? bri + " %" : (dk ? "Slukket" : "Off")}</span><b></b><input type="range" min="1" max="100" value="${bri || 50}" data-act="lbri" data-id="${esc(l)}"></div>` : ""}
+      ${ct ? `<input class="lct" type="range" min="${num(a.min_color_temp_kelvin) || 2200}" max="${num(a.max_color_temp_kelvin) || 6500}" step="50" value="${num(a.color_temp_kelvin) || 2700}" data-act="lct" data-id="${esc(l)}" aria-label="${dk ? "Varme" : "Warmth"}">` : ""}
+      ${col ? `<div class="sws">${SW.map((c) => `<button class="swc" data-act="lcol" data-id="${esc(l)}" data-c="${c.join(",")}" style="background:rgb(${c.join(",")})" aria-label="rgb(${c.join(",")})"></button>`).join("")}</div>` : ""}
+      ${fx.length ? `<div class="fxs">${fx.map((e) => `<button class="m ${a.effect === e ? "on" : ""}" data-act="lfx" data-id="${esc(l)}" data-e="${esc(e)}">${esc(String(e).replace(/^\d+\s+/, ""))}</button>`).join("")}</div>` : ""}
+    </div>`;
   }
   _heatBlock(r, title) {
     const t = this.t, h = this._h, out = [];
@@ -1703,7 +1718,10 @@ class DashPilotCard extends HTMLElement {
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
-      else if (a === "toggle") this._call(id.split(".")[0] === "switch" ? "switch" : "light", "toggle", { entity_id: id });
+      else if (a === "toggle") { if (this._lampHeld && Date.now() - this._lampHeld < 700) return; this._call(id.split(".")[0] === "switch" ? "switch" : "light", "toggle", { entity_id: id }); }
+      else if (a === "lampx") { this._lampOpen = null; this._sig = null; this._render(); }
+      else if (a === "lcol") this._call("light", "turn_on", { entity_id: id, rgb_color: el.dataset.c.split(",").map(Number) });
+      else if (a === "lfx") this._call("light", "turn_on", { entity_id: id, effect: el.dataset.e });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
       else if (a === "edit") this._startEdit();
@@ -1771,6 +1789,8 @@ class DashPilotCard extends HTMLElement {
       if (el.dataset?.act === "covtilt") return this._call("cover", "set_cover_tilt_position", { entity_id: el.dataset.id, tilt_position: parseInt(el.value, 10) });
       if ("epage" in (el.dataset || {})) { this._ucFor = el.value; this._sig = null; this._render(); return; }
       if (el.dataset?.act === "vol") return this._call("media_player", "volume_set", { entity_id: el.dataset.id, volume_level: parseInt(el.value, 10) / 100 });
+      if (el.dataset?.act === "lbri") return this._call("light", "turn_on", { entity_id: el.dataset.id, brightness_pct: parseInt(el.value, 10) });
+      if (el.dataset?.act === "lct") return this._call("light", "turn_on", { entity_id: el.dataset.id, color_temp_kelvin: parseInt(el.value, 10) });
       if (el.dataset?.act !== "bri") return;
       const r = this._home.rooms.find((x) => x.id === el.dataset.area); if (!r) return;
       const v = parseInt(el.value, 10);
@@ -1780,9 +1800,18 @@ class DashPilotCard extends HTMLElement {
     this.shadowRoot.addEventListener("input", (ev) => {
       const el = ev.target;
       if (el.dataset?.ename && this._draft) { (this._draft.rooms[el.dataset.ename] = this._draft.rooms[el.dataset.ename] || {}).name = el.value; return; }
-      if (el.dataset?.act !== "bri") return;
+      if (el.dataset?.act !== "bri" && el.dataset?.act !== "lbri") return;
       const box = el.parentElement; box.querySelector("i").style.width = el.value + "%"; box.querySelector("span").textContent = el.value + " %";
     });
+    // Hold a lamp: its own controls open under the room's lamps (brightness, colour, effects)
+    this.shadowRoot.addEventListener("pointerdown", (ev) => {
+      const b = ev.target.closest?.("[data-lamp]"); clearTimeout(this._lampT); if (!b || this._arr) return;
+      const xy = [ev.clientX, ev.clientY];
+      this._lampT = setTimeout(() => { this._lampHeld = Date.now(); navigator.vibrate?.(15); this._lampOpen = b.dataset.lamp; this._sig = null; this._render(); }, 480);
+      const stop = (e) => { if (e.type !== "pointermove" || Math.hypot(e.clientX - xy[0], e.clientY - xy[1]) > 10) { clearTimeout(this._lampT); ["pointerup", "pointercancel", "pointermove"].forEach((t) => this.shadowRoot.removeEventListener(t, stop)); } };
+      ["pointerup", "pointercancel", "pointermove"].forEach((t) => this.shadowRoot.addEventListener(t, stop));
+    });
+    this.shadowRoot.addEventListener("contextmenu", (ev) => { if (ev.target.closest?.("[data-lamp]")) ev.preventDefault(); });
     // edit mode: drag a room by its grip (finger or mouse); it swaps with the room under the pointer
     // Hold a finger on a room (home) or a block (room page) half a second: everything wiggles, the held one follows
     // the finger, the page scrolls by itself near the top and bottom, let go and it's saved. Admins only.
@@ -1790,7 +1819,7 @@ class DashPilotCard extends HTMLElement {
     this.shadowRoot.addEventListener("pointerdown", (ev) => {
       if (!this._canArrange() || ev.button > 0) return;
       const el = ev.target.closest?.(SEL);
-      if (!el || ev.target.closest("input,select,textarea,.slider,[data-act='bhide'],[data-act='hhide'],.arrdone")) return;
+      if (!el || ev.target.closest("input,select,textarea,.slider,.lamp,.lsheet,[data-act='bhide'],[data-act='hhide'],.arrdone")) return;
       clearTimeout(this._lp?.t);
       this._lp = { key: el.dataset.blk || el.dataset.hb, x: ev.clientX, y: ev.clientY, id: ev.pointerId, drag: false };
       this._lp.t = setTimeout(() => this._lpGo(), this._arr ? 160 : 500);
@@ -2222,6 +2251,11 @@ button.row{width:100%;text-align:left}
 .m .d{width:28px;height:28px;border-radius:50%;margin:0 auto 6px;background:var(--mc);display:block}
 .m.on{border-color:var(--mc);box-shadow:0 0 18px color-mix(in srgb,var(--mc) 45%,transparent)}
 .lamps{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;position:relative}
+.lamp{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lsheet{margin-top:12px;padding:12px;border-radius:16px;background:rgba(0,0,0,.2);display:flex;flex-direction:column;gap:10px}
+.lsheet .sh{display:flex;justify-content:space-between;align-items:center}.lsheet .sh button{background:none;border:0;color:inherit;opacity:.7;font:inherit;cursor:pointer;min-height:36px}
+.lsheet .lct{width:100%;accent-color:#ffb43c}.sws,.fxs{display:flex;flex-wrap:wrap;gap:6px}
+.swc{width:32px;height:32px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer}
 .lamp{display:flex;align-items:center;gap:6px;font-size:12px;padding:7px 10px;border-radius:14px;background:rgba(255,255,255,.07)}
 .lamp i{width:9px;height:9px;border-radius:50%;display:block;background:var(--c);box-shadow:0 0 8px var(--c)}.lamp.off i{background:rgba(255,255,255,.25);box-shadow:none}
 .climate{display:flex;align-items:center;gap:14px;margin-top:12px}

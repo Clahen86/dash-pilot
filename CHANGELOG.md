@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.0 – 2026-12-23
+- Hold a lamp for its own controls: brightness, warmth, colour and its effects (Twinkly, WLED)
+- Lamps that are away (a Christmas tree packed up) are hidden and not counted
+- Rooms with Glow Pilot get the same from Glow Pilot 0.9.0: each lamp on its own, and the lamps each mood sets
+
 ## 0.29.6 – 2026-12-23
 - Deep sea scrolls smoothly: the rising bubbles are drawn on the small canvas at the top (only when seen, still while scrolling) instead of moving a page-tall background every frame; the light rays pause while you scroll
 - The festive effects (Christmas, midsummer, party, Easter) only fill the top of the page and pause while you scroll
