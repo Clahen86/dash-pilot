@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.28.1 – 2026-12-23
+- Rain and snow look real: drops of different lengths slanting with the wind and soft flakes that sway, each in three layers at their own pace for depth
+- Smooth scrolling in rain and snow: the weather is moved by the graphics card instead of being redrawn every frame, and only at the top of the page
+
 ## 0.28.0 – 2026-12-23
 - Photos instead of drawings: robot vacuums are shown as a real robot seen from above - it turns while it cleans and glows while it charges - and the robot lawn mower drives its lanes on a photo of a striped lawn, parking in its dock
 - Your own photos come first: put your robot from above (see-through, as `<its entity id>.webp` or `vacuum.webp`), your mower (`mower.webp`, nose to the right) or your own lawn (`lawn.webp`, the dock at the top left) in `/config/www/dash-pilot/`
