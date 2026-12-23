@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.28.0 – 2026-12-23
+- Photos instead of drawings: robot vacuums are shown as a real robot seen from above - it turns while it cleans and glows while it charges - and the robot lawn mower drives its lanes on a photo of a striped lawn, parking in its dock
+- Your own photos come first: put your robot from above (see-through, as `<its entity id>.webp` or `vacuum.webp`), your mower (`mower.webp`, nose to the right) or your own lawn (`lawn.webp`, the dock at the top left) in `/config/www/dash-pilot/`
+
 ## 0.27.1 – 2026-12-23
 - Robot lawn mower: a far more lifelike garden - textured grass with sunlight and the hedge's shade, the stripes in your mower's own cut direction, the lanes it has cut appearing behind it while it mows, and an Ecovacs GOAT drawn from above
 
