@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.0";
+const VERSION = "0.29.1";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -25,6 +25,7 @@ class WeatherCanvas {
     this.still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.io = new IntersectionObserver((e) => { this.seen = e[0]?.isIntersecting; if (this.seen) this.go(); }, { threshold: 0 });
     this.io.observe(cv);
+    this.vis = () => this.go(); document.addEventListener("visibilitychange", this.vis);  // back from another app
     this.sprites = kind === "snow" ? [3, 5, 8].map((r) => { const c = document.createElement("canvas"); c.width = c.height = r * 4; const x = c.getContext("2d"), g = x.createRadialGradient(r * 2, r * 2, 0, r * 2, r * 2, r * 2);
       g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(.45, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4); return c; }) : null;
   }
@@ -37,15 +38,15 @@ class WeatherCanvas {
   seed() {
     const W = this.cv.width, H = this.cv.height, d = this.d, heavy = this.kind === "storm";
     // three depths: far (small, faint, slow) to near (long, clear, fast)
-    const depths = this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 520, heavy ? 70 : 50], [.7, 760, heavy ? 46 : 32], [1, 1050, heavy ? 22 : 14]];
+    const depths = this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 430, heavy ? 56 : 38], [.7, 620, heavy ? 36 : 24], [1, 860, heavy ? 18 : 10]];
     const per = (W / d) * (H / d) / 120000;
     this.parts = depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
       l: (this.kind === "snow" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
   }
-  go() { if (this.on || !this.seen || document.hidden) return; this.on = true; requestAnimationFrame((t) => this.frame(t)); }
-  stop() { this.on = false; this.io.disconnect(); }
+  go() { if (this.on || !this.seen || document.hidden || !this.cv.isConnected) return; this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t)); }
+  stop() { this.on = false; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
   frame(t) {
-    if (!this.cv.isConnected) { this.stop(); return; }
+    if (!this.cv.isConnected) { this.on = false; return; }  // put away (another page): starts again when it comes back
     if (!this.seen || document.hidden) { this.on = false; return; }
     requestAnimationFrame((n) => this.frame(n));
     if (this.last && t - this.last < 32) return;  // about 30 a second
@@ -64,10 +65,10 @@ class WeatherCanvas {
         const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
       } else {
         // a falling drop: a faint tail and a bright head
-        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.6 + p.z * .9) * this.d;
+        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
         c.lineWidth = w; c.lineCap = "round";
-        c.globalAlpha = p.a * fade * .45; c.strokeStyle = "#d6e8ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
-        c.globalAlpha = p.a * fade; c.strokeStyle = "#f2f8ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+        c.globalAlpha = p.a * fade * .28; c.strokeStyle = "#cfe2ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
+        c.globalAlpha = p.a * fade * .62; c.strokeStyle = "#e6f0ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
       }
     }
     c.globalAlpha = 1;
@@ -420,7 +421,7 @@ const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "m
 
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
-  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); }
+  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); this._wx?.go(); }
   // A sensor changing (a temperature every few seconds somewhere in the house) draws the page again - never in the
   // middle of a scroll or a swipe (it made scrolling stutter), and at most about once a second. What the user taps is
   // drawn at once (those call _render directly).
