@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.2 – 2026-12-23
+- Rain falls as real drops: a round, glassy drop with a short trail behind it, and a glint of light on the closest ones
+
 ## 0.29.1 – 2026-12-23
 - Fix: the rain no longer freezes after you come back to the home page from a room, or back to the app from another one
 - Softer rain: fewer, thinner and calmer drops

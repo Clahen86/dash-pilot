@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.1";
+const VERSION = "0.29.2";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -41,7 +41,7 @@ class WeatherCanvas {
     const depths = this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 430, heavy ? 56 : 38], [.7, 620, heavy ? 36 : 24], [1, 860, heavy ? 18 : 10]];
     const per = (W / d) * (H / d) / 120000;
     this.parts = depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
-      l: (this.kind === "snow" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
+      l: (this.kind === "snow" ? 0 : (5 + z * 20) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
   }
   go() { if (this.on || !this.seen || document.hidden || !this.cv.isConnected) return; this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t)); }
   stop() { this.on = false; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
@@ -64,11 +64,12 @@ class WeatherCanvas {
       if (this.kind === "snow") {
         const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
       } else {
-        // a falling drop: a faint tail and a bright head
-        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
-        c.lineWidth = w; c.lineCap = "round";
-        c.globalAlpha = p.a * fade * .28; c.strokeStyle = "#cfe2ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
-        c.globalAlpha = p.a * fade * .62; c.strokeStyle = "#e6f0ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+        // a raindrop: a short faint trail and a round, glassy drop at its head with a glint of light
+        const w = (.8 + p.z * 1.1) * this.d, hx = p.x, hy = p.y;
+        c.lineWidth = w * .7; c.lineCap = "round";
+        c.globalAlpha = p.a * fade * .3; c.strokeStyle = "#cfe2ff"; c.beginPath(); c.moveTo(hx + p.l * wind, hy - p.l); c.lineTo(hx, hy - w); c.stroke();
+        c.globalAlpha = p.a * fade * .78; c.fillStyle = "#dceaff"; c.beginPath(); c.ellipse(hx, hy, w * .85, w * 1.45, -wind, 0, 6.283); c.fill();
+        if (p.z > .6) { c.globalAlpha = p.a * fade * .95; c.fillStyle = "#ffffff"; c.beginPath(); c.arc(hx - w * .25, hy - w * .45, w * .3, 0, 6.283); c.fill(); }
       }
     }
     c.globalAlpha = 1;
