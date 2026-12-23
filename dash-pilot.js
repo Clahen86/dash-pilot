@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.28.2";
+const VERSION = "0.28.3";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -384,7 +384,37 @@ const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "m
 
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
-  connectedCallback() { DashPilotCard._all.add(this); }
+  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); }
+  // A sensor changing (a temperature every few seconds somewhere in the house) draws the page again - never in the
+  // middle of a scroll or a swipe (it made scrolling stutter), and at most about once a second. What the user taps is
+  // drawn at once (those call _render directly).
+  static _sheet() {
+    if (DashPilotCard._css !== undefined) return DashPilotCard._css;
+    try { DashPilotCard._css = new CSSStyleSheet(); DashPilotCard._css.replaceSync(STYLE); } catch (e) { DashPilotCard._css = null; }
+    return DashPilotCard._css;
+  }
+  static _watchScroll() {
+    if (DashPilotCard._scrollWatched) return;
+    DashPilotCard._scrollWatched = true;
+    const busy = () => {
+      DashPilotCard._busyUntil = Date.now() + 350;
+      clearTimeout(DashPilotCard._busyT);
+      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => c._pending && c._soon()), 380);
+    };
+    for (const ev of ["scroll", "wheel", "touchmove"]) window.addEventListener(ev, busy, { passive: true, capture: true });
+    window.addEventListener("touchend", busy, { passive: true, capture: true });
+  }
+  _soon() {
+    this._pending = true;
+    if (this._soonT) return;
+    const wait = Math.max(0, (DashPilotCard._busyUntil || 0) - Date.now(), 900 - (Date.now() - (this._lastDraw || 0)));
+    this._soonT = setTimeout(() => {
+      this._soonT = null;
+      if ((DashPilotCard._busyUntil || 0) > Date.now()) { this._soon(); return; }  // still scrolling: later
+      if (!this._pending) return;
+      requestAnimationFrame(() => { if (this._pending) this._render(); });
+    }, wait);
+  }
   disconnectedCallback() { DashPilotCard._all.delete(this); }
   setConfig(c) {
     this._c = { mode: "home", ...c, design: designKey(c.design) };
@@ -401,7 +431,7 @@ class DashPilotCard extends HTMLElement {
       this._ents = h.entities; this._areas = h.areas; this._home = applyLayout(buildHome(h), this._c.layout);
     }
     const s = this._signature();
-    if (s !== this._sig) { this._sig = s; this._render(); }
+    if (s !== this._sig) { this._sig = s; first ? this._render() : this._soon(); }
     else for (const el of Object.values(this._emb || {})) el.hass = h;
   }
   get t() { return T[lang(this._h)] || T.en; }
@@ -1572,6 +1602,7 @@ class DashPilotCard extends HTMLElement {
 
   _render() {
     if (!this._h || !this._home) return;
+    this._pending = false; this._lastDraw = Date.now();
     if (this._lp?.drag) return;  // a finger is moving something: drawn again when it lets go
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
@@ -1582,11 +1613,15 @@ class DashPilotCard extends HTMLElement {
     const sun = this._st("sun.sun"), el = num(sun?.attributes?.elevation);
     const sky = el == null ? "" : el > 18 ? "sun-day" : el > -6 ? "sun-low" : "sun-night";
     const wx = wxKind(this._weather()?.cond);
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" ? `<i class="rl r1" style="${RAIN_BG[0]}"></i><i class="rl r2" style="${RAIN_BG[1]}"></i><i class="rl r3" style="${RAIN_BG[2]}"></i>` : wx === "snow" ? `<i class="sl s1" style="${SNOW_BG}"></i><i class="sl s2" style="${SNOW_BG}"></i><i class="sl s3" style="${SNOW_BG}"></i>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
+    const mounted = this._box && this._box.isConnected;
+    // the stylesheet is read ONCE for every Dash Pilot card (a shared sheet): a room opened no longer parses it again
+    const shared = DashPilotCard._sheet();
+    if (shared && !this.shadowRoot.adoptedStyleSheets.includes(shared)) this.shadowRoot.adoptedStyleSheets = [...this.shadowRoot.adoptedStyleSheets, shared];
+    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" ? `<i class="rl r1" style="${RAIN_BG[0]}"></i><i class="rl r2" style="${RAIN_BG[1]}"></i><i class="rl r3" style="${RAIN_BG[2]}"></i>` : wx === "snow" ? `<i class="sl s1" style="${SNOW_BG}"></i><i class="sl s2" style="${SNOW_BG}"></i><i class="sl s3" style="${SNOW_BG}"></i>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
-    if (!this._box || !this._box.isConnected) { this.shadowRoot.prepend(style, box); this._box = box; }
+    if (!mounted) { style ? this.shadowRoot.prepend(style, box) : this.shadowRoot.prepend(box); this._box = box; }
     else morph(this._box, box);
     this._mountEp();
     if (!this._idleT && !this._idle) this._idleArm();

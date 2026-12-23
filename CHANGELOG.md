@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.28.3 – 2026-12-23
+- No more stutter while scrolling: when a sensor changes, the page waits until you've stopped scrolling and is redrawn at most about once a second - what you tap still happens at once
+- Rooms open faster: the look of Dash Pilot is read once and shared by every room, instead of again for each room you open
+
 ## 0.28.2 – 2026-12-23
 - Smoother scrolling: the aurora is now drawn once and only moved and faded by the graphics card, the soft colours behind it need no blur filter, and app cards no longer blur what moves behind them - all three were redrawn every frame
 - Rain looks like rain: thin streaks, faint at the tail and brightest at the head, short and faint far away, long and clear close by
