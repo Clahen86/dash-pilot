@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.27.0 – 2026-12-23
+- Robot lawn mower: its own card - the lawn seen from above in mown stripes with the dock, the mower driving its lanes while it mows (home in its dock when it's done), battery, blade life, the last and all mowings, and buttons to mow, pause and send it home. It lives in its own area, or by itself in the outdoor one (garden, "udendørs" …)
+
 ## 0.26.0 – 2026-12-22
 - Today on the home page: the day's plans from your calendars (in the evening, tomorrow's), with a child's school day shown as its first lesson and when it ends, tagged with the child's name. Calendars that only describe days (holidays, week numbers, bin days) are left out
 - Bin day: one short chip for the nearest pickup ("Tomorrow: Rest & food, Paper +1") from Affald.dk, Waste Collection Schedule and the like, gently pulsing the day before; tap it to see every kind and its pickup date

@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.26.0";
+const VERSION = "0.27.0";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -163,10 +163,10 @@ function buildHome(h) {
   const rooms = {};
   for (const a of Object.values(h.areas || {})) {
     rooms[a.area_id] = { id: a.area_id, name: a.name.charAt(0).toUpperCase() + a.name.slice(1), floor: a.floor_id || null, ...kindOf(a.name), ...(a.icon ? { icon: a.icon } : {}),
-      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mood: null,
+      lights: [], temp: [], hum: [], co2: [], occ: [], climate: [], media: [], covers: [], machines: [], vacuums: [], mowers: [], mood: null,
       scripts: [], switches: [], moist: [], batt: [], status: [] };
   }
-  const moods = [], fans = [], vacuums = [], machines = [], meals = [];
+  const moods = [], fans = [], vacuums = [], mowers = [], machines = [], meals = [];
   const devKinds = {};  // device -> the kinds of entity it has (to tell a plug's switch from a blind's setting)
   for (const [id, e] of Object.entries(h.entities || {})) if (e.device_id) (devKinds[e.device_id] = devKinds[e.device_id] || new Set()).add(id.split(".")[0]);
   for (const [id, e] of Object.entries(h.entities || {})) {
@@ -177,6 +177,7 @@ function buildHome(h) {
     if (domain === "select" && e.platform === "glow_pilot") { moods.push(id); continue; }
     if (domain === "fan") { fans.push(id); continue; }  // ventilation: shown for the whole house
     if (domain === "vacuum") { vacuums.push(id); continue; }
+    if (domain === "lawn_mower") { mowers.push(id); continue; }
     if (domain === "sensor" && e.platform === "madplan" && Array.isArray(st.attributes.dag_entiteter)) { meals.push(id); continue; }
     if (domain === "sensor" && e.platform === "appliance_watch" && (e.translation_key === "status" || (st.attributes.kind && "finish_time" in st.attributes))) { machines.push(id); continue; }
     const r = rooms[areaOf(h, id)];
@@ -220,7 +221,7 @@ function buildHome(h) {
       || moods.find((m) => m.startsWith(`select.glow_pilot_${s}_`)) || null;
   }
   const list = Object.values(rooms).filter((r) => r.lights.length || r.temp.length || r.climate.length || r.media.length || r.covers.length || r.occ.length);
-  const keep = (r) => !list.includes(r) && (r.machines.length || r.vacuums.length) && list.push(r);
+  const keep = (r) => !list.includes(r) && (r.machines.length || r.vacuums.length || r.mowers.length) && list.push(r);
   // ground floor first, the basement last (levels when set, else the name), then where most is going on
   const rank = (f) => { const n = fold(f.name); if (/(stue|ground|erdgeschoss|begane|bottenv|main)/.test(n)) return 0; if (/(kaelder|kjeller|basement|keller|kelder|source)/.test(n)) return 2; return 1; };
   // the floor where most is going on first (lights on, then rooms), so the home opens where people are
@@ -253,8 +254,11 @@ function buildHome(h) {
   };
   for (const m of machines) { const a = areaOf(h, m) || powerArea(m.split(".")[1].replace(/_status$/, "")); if (rooms[a]) rooms[a].machines.push(m); }
   for (const v of vacuums) { const a = areaOf(h, v); if (rooms[a]) rooms[a].vacuums.push(v); }
+  // a robot mower lives outdoors: its own area, else the house's outdoor area (garden, "udendørs" …)
+  const outdoor = Object.values(rooms).find((r) => /(udend|udenfor|(^|\s)haven?(\s|$)|garden|garten|tuin|tr.dg|(^|\s)hage(n)?(\s|$)|outdoor|outside|exterieur|jardin|plaene|lawn)/.test(fold(r.name)));
+  for (const m of mowers) { const a = areaOf(h, m); const r = rooms[a] || outdoor; if (r) r.mowers.push(m); }
   Object.values(rooms).forEach(keep);
-  return { rooms: list, floors, fans, meters, vacuums, machines, meals };
+  return { rooms: list, floors, fans, meters, vacuums, mowers, machines, meals };
 }
 
 // ---------- design tokens handed to our apps' own cards (Energy Pilot, Varmepilot, Glow Pilot) ----------
@@ -368,6 +372,7 @@ class DashPilotCard extends HTMLElement {
   _signature() {
     const ids = new Set(["sun.sun"]);
     for (const r of this._home.rooms) [...r.lights, ...r.temp, ...r.hum, ...r.co2, ...r.occ, ...r.climate, ...r.media, ...r.covers, r.mood].forEach((x) => x && ids.add(x));
+    for (const m of this._home.mowers || []) { ids.add(m); const b = this._mowParts(m).batteryId; if (b) ids.add(b); }
     for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || /_status$/.test(id)) ids.add(id);
     const minute = new Date().getMinutes();
     return minute + "|" + [...ids].map((id) => { const s = this._h.states[id]; return s ? s.last_updated : ""; }).join("|");
@@ -1088,6 +1093,79 @@ class DashPilotCard extends HTMLElement {
       <div class="vbtn">${main}<button data-act="vac" data-s="return_to_base" data-id="${esc(v)}" aria-label="${t.dock}"><ha-icon icon="mdi:home-import-outline"></ha-icon></button><button data-act="vac" data-s="locate" data-id="${esc(v)}" aria-label="Find"><ha-icon icon="mdi:map-marker-question"></ha-icon></button></div>
       ${P.warns.length ? `<div class="warn"><ha-icon icon="mdi:alert"></ha-icon>${esc(P.warns.join(" · "))}</div>` : ""}</div>`;
   }
+  // ---- robot lawn mowers: the lawn seen from above, mown in stripes, the mower on it (or home in its dock) ----
+  _mowParts(m) {
+    const h = this._h, dev = h.entities?.[m]?.device_id;
+    const sib = Object.keys(h.entities || {}).filter((id) => dev && h.entities[id].device_id === dev && id !== m && id.startsWith("sensor."));
+    const st = (id) => h.states[id], nm = (id) => fold(`${id} ${st(id)?.attributes?.friendly_name || ""}`);
+    const find = (test) => sib.find((id) => st(id) && !["unavailable", "unknown"].includes(st(id).state) && test(id, st(id)));
+    const batteryId = find((id, x) => x.attributes.device_class === "battery") || find((id) => /batter/.test(nm(id)));
+    const m2 = (x) => /m²|m2/.test(String(x.attributes.unit_of_measurement || ""));
+    return {
+      batteryId,
+      battery: num(st(m)?.attributes?.battery_level) ?? num(st(batteryId)?.state),
+      blade: num(st(find((id, x) => /blade|knive|klinge|messer/.test(nm(id)) && /%/.test(String(x.attributes.unit_of_measurement || ""))))?.state),
+      area: num(st(find((id, x) => m2(x) && !/total/.test(nm(id))))?.state),
+      areaTotal: num(st(find((id, x) => m2(x) && /total/.test(nm(id))))?.state),
+      mins: num(st(find((id, x) => /(mowing|cleaning|klipning).*(duration|tid)|duration/.test(nm(id)) && !/total/.test(nm(id))))?.state),
+      count: num(st(find((id) => /total_(mowings|cleanings)|antal_klipninger/.test(id)))?.state),
+      warns: Object.keys(h.entities || {}).filter((id) => dev && h.entities[id].device_id === dev && id.startsWith("binary_sensor.") && st(id)?.state === "on" && st(id).attributes.device_class === "problem")
+        .map((id) => st(id).attributes.friendly_name?.replace(st(m)?.attributes?.friendly_name || "", "").trim() || id),
+    };
+  }
+  _mowBlock(m) {
+    const s = this._st(m); if (!s) return "";
+    const da = lang(this._h) === "da", P = this._mowParts(m), st = s.state;
+    const MS = { mowing: ["Klipper græsset", "Mowing", "#30d158"], docked: ["Hjemme i laderen", "In its dock", "#64d2ff"], returning: ["Kører hjem", "Heading home", "#ff9f0a"],
+      paused: ["Pause", "Paused", "#ffd60a"], error: ["Fejl", "Error", "#ff453a"] };
+    const [stxt, col] = MS[st] ? [MS[st][da ? 0 : 1], MS[st][2]] : [st === "unavailable" ? (da ? "Ikke tilgængelig" : "Unavailable") : st, "#8e93a8"];
+    const bat = P.battery, C = 2 * Math.PI * 21, f = s.attributes.supported_features || 0;
+    const charging = st === "docked" && bat != null && bat < 100;
+    const fmt = (n) => Math.round(n).toLocaleString(da ? "da-DK" : "en-GB");
+    // the lawn from above: mown stripes, a hedge along the top, the dock at the left, the mower where it is
+    const stripes = Array.from({ length: 9 }, (_, i) => `<rect x="0" y="${14 + i * 10.6}" width="340" height="10.6" fill="${i % 2 ? "url(#lwA)" : "url(#lwB)"}"/>`).join("");
+    // grass blades scattered as in a real lawn (a fixed pseudo-random spread: the same every time, never in rows)
+    const rnd = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+    const tufts = Array.from({ length: 70 }, (_, i) => { const x = 48 + rnd(i) * 288, y = 20 + rnd(i + 99) * 92, c = rnd(i + 7) > .5 ? "rgba(12,58,20,.42)" : "rgba(150,220,120,.22)";
+      return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l1 -3M${(x + 1.4).toFixed(1)} ${y.toFixed(1)}l.3 -3.4M${(x + 2.6).toFixed(1)} ${y.toFixed(1)}l-.6 -2.8" stroke="${c}" stroke-width=".7" stroke-linecap="round"/>`; }).join("");
+    // a flower bed and a few stepping stones at the edge of the lawn
+    const flowers = Array.from({ length: 9 }, (_, i) => `<circle cx="${(300 + rnd(i + 40) * 34).toFixed(1)}" cy="${(96 + rnd(i + 60) * 18).toFixed(1)}" r="${(1.6 + rnd(i + 80) * 1.4).toFixed(1)}" fill="${["#ff6b8b", "#ffd166", "#f4f1ff", "#c77dff"][i % 4]}"/>`).join("");
+    const stones = [[120, 108], [146, 112], [172, 108], [198, 112]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="5" fill="#8d8a80" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`).join("");
+    const mower = `<g class="mwr" transform="scale(1.25)"><ellipse cx="0" cy="3" rx="19" ry="16" fill="rgba(0,0,0,.28)"/>
+        <rect x="-21" y="-13" width="7" height="12" rx="2.5" fill="#1c1d22"/><rect x="-21" y="1" width="7" height="12" rx="2.5" fill="#1c1d22"/>
+        <rect x="14" y="-13" width="7" height="12" rx="2.5" fill="#1c1d22"/><rect x="14" y="1" width="7" height="12" rx="2.5" fill="#1c1d22"/>
+        <path d="M-15 -14 h26 a8 8 0 0 1 8 8 v12 a8 8 0 0 1 -8 8 h-26 a6 6 0 0 1 -6 -6 v-16 a6 6 0 0 1 6 -6z" fill="url(#mwBody)" stroke="rgba(255,255,255,.55)" stroke-width=".6"/>
+        <path d="M-11 -10 h18 a5 5 0 0 1 5 5 v10 a5 5 0 0 1 -5 5 h-18 a3 3 0 0 1 -3 -3 v-14 a3 3 0 0 1 3 -3z" fill="url(#mwTop)"/>
+        <circle cx="4" cy="0" r="4.6" fill="#0f1116" stroke="rgba(255,255,255,.35)" stroke-width=".6"/><circle cx="4" cy="0" r="1.6" fill="${col}" class="mwled"/>
+        <rect x="17" y="-6" width="3" height="12" rx="1.5" fill="#2b2d34"/></g>`;
+    const pos = { mowing: "mrun", returning: "mhome", paused: "mstop", error: "mstop" }[st] || "mdock";
+    const scene = `<svg class="lawn" viewBox="0 0 340 118" preserveAspectRatio="xMidYMid slice"><defs>
+        <linearGradient id="lwA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f7d34"/><stop offset="1" stop-color="#3b8f3f"/></linearGradient>
+        <linearGradient id="lwB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3e9a43"/><stop offset="1" stop-color="#4caa4f"/></linearGradient>
+        <linearGradient id="mwBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f5f7"/><stop offset="1" stop-color="#b9bdc6"/></linearGradient>
+        <linearGradient id="mwTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3d46"/><stop offset="1" stop-color="#15161b"/></linearGradient>
+        <radialGradient id="lwSun" cx=".85" cy="0" r=".9"><stop offset="0" stop-color="rgba(255,240,180,.28)"/><stop offset="1" stop-color="rgba(255,240,180,0)"/></radialGradient></defs>
+      <rect width="340" height="118" fill="#2f7d34"/>${stripes}${tufts}
+      <rect x="0" y="0" width="340" height="16" fill="#1f5a26"/>${Array.from({ length: 24 }, (_, i) => `<circle cx="${i * 15 + 6}" cy="${12 + (i % 3)}" r="${8 + (i % 4)}" fill="${i % 2 ? "#235f2a" : "#1b4f22"}"/>`).join("")}
+      <rect x="0" y="38" width="50" height="50" rx="3" fill="rgba(150,140,115,.45)"/><rect x="2" y="44" width="42" height="38" rx="6" fill="#24262d" stroke="rgba(255,255,255,.22)" stroke-width=".8"/>
+      <path d="M2 48 a6 6 0 0 1 6 -6 h8 v44 h-8 a6 6 0 0 1 -6 -6z" fill="#3a3d46"/><rect x="18" y="58" width="22" height="2" rx="1" fill="rgba(255,215,120,.55)"/><rect x="18" y="66" width="22" height="2" rx="1" fill="rgba(255,215,120,.55)"/><circle cx="9" cy="63" r="2.2" fill="${charging ? "#30d158" : "rgba(255,255,255,.4)"}" class="${charging ? "mwchg" : ""}"/>
+      <path d="M292 118 Q296 92 340 90 V118Z" fill="#5a3b26"/>${flowers}${stones}
+      <rect width="340" height="118" fill="url(#lwSun)"/>
+      <g class="mwpos ${pos}">${mower}${st === "mowing" ? `<g class="clip"><circle cx="-24" cy="-4" r="1" fill="#9fe39f"/><circle cx="-27" cy="3" r=".8" fill="#9fe39f"/><circle cx="-25" cy="8" r=".9" fill="#7fd07f"/></g>` : ""}</g></svg>`;
+    const run = st === "mowing", can = (bit) => f & bit;
+    const main = run && can(4) ? `<button data-act="mow" data-s="pause" data-id="${esc(m)}"><ha-icon icon="mdi:pause"></ha-icon>${da ? "Pause" : "Pause"}</button>`
+      : `<button class="go" data-act="mow" data-s="start_mowing" data-id="${esc(m)}"><ha-icon icon="mdi:play"></ha-icon>${st === "paused" ? (da ? "Fortsæt" : "Resume") : (da ? "Klip græsset" : "Mow the lawn")}</button>`;
+    const chips = [P.blade != null ? `<span><ha-icon icon="mdi:fan"></ha-icon>${da ? "Knive" : "Blades"} ${Math.round(P.blade)}%</span>` : "",
+      P.area != null && P.area > 0 ? `<span><ha-icon icon="mdi:texture-box"></ha-icon>${fmt(P.area)} m²${P.mins ? ` · ${fmt(P.mins)} min` : ""}</span>` : "",
+      P.count != null ? `<span><ha-icon icon="mdi:counter"></ha-icon>${fmt(P.count)} ${da ? "klipninger" : "mowings"}${P.areaTotal ? ` · ${fmt(P.areaTotal)} m²` : ""}</span>` : ""].join("");
+    return `<div class="vc mw card" style="--vcol:${col}"><div class="vh"><div class="mwic"><ha-icon icon="mdi:robot-mower"></ha-icon></div>
+      <div class="vt"><b>${esc(s.attributes.friendly_name || m)}</b><small><span class="stt">${esc(stxt)}</span>${charging ? (da ? " · lader" : " · charging") : ""}</small></div>
+      ${bat != null ? `<div class="vbat"><svg width="52" height="52"><circle cx="26" cy="26" r="21" stroke="rgba(255,255,255,.12)" stroke-width="5" fill="none"/><circle cx="26" cy="26" r="21" stroke="${bat > 50 ? "#30d158" : bat > 20 ? "#ff9f0a" : "#ff453a"}" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="${(C * bat / 100).toFixed(1)} ${C.toFixed(1)}"/></svg><span>${Math.round(bat)}%</span></div>` : ""}</div>
+      <div class="lawnw">${scene}</div>
+      ${chips ? `<div class="mwchips">${chips}</div>` : ""}
+      <div class="vbtn n${1 + (can(2) ? 1 : 0) + (!run && can(4) && st !== "docked" ? 1 : 0)}">${main}${can(2) ? `<button data-act="mow" data-s="dock" data-id="${esc(m)}" aria-label="${da ? "Kør hjem" : "Go home"}"><ha-icon icon="mdi:home-import-outline"></ha-icon></button>` : ""}${run && can(4) ? "" : can(4) && st !== "docked" ? `<button data-act="mow" data-s="pause" data-id="${esc(m)}" aria-label="Pause"><ha-icon icon="mdi:pause"></ha-icon></button>` : ""}</div>
+      ${P.warns.length ? `<div class="warn"><ha-icon icon="mdi:alert"></ha-icon>${esc(P.warns.join(" · "))}</div>` : ""}</div>`;
+  }
   // Roborock's map: its blue background made see-through and the empty space cut away, so only the house shows
   _mapSrc(id, pic0, ver) {
     const pic = pic0 + (pic0.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(ver || "");
@@ -1151,7 +1229,7 @@ class DashPilotCard extends HTMLElement {
     const t = this.t, aw = customElements.get("appliance-watch-card") && (this._home.machines || []).length;
     return `<div class="wrap">${this._header(t.machinesT)}
       ${aw ? `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw" style="${tokenStyle(this._c.design)}"></div>` : ""}
-      <div class="stack">${(this._home.vacuums || []).map((v) => this._vacBlock(v)).join("")}</div></div>`;
+      <div class="stack">${(this._home.vacuums || []).map((v) => this._vacBlock(v)).join("")}${(this._home.mowers || []).filter((m) => !this._home.rooms.some((r) => (r.mowers || []).includes(m))).map((m) => this._mowBlock(m)).join("")}</div></div>`;
   }
   // ---- Madplan: tonight's dinner, from the plan the user picked (kept on the HA user, so on every device) ----
   _loadPrefs() {
@@ -1332,6 +1410,7 @@ class DashPilotCard extends HTMLElement {
       cut("machines");
     }
     for (const v of r.vacuums) { html += this._vacBlock(v); cut(`vac:${v}`); }
+    for (const m of r.mowers || []) { html += this._mowBlock(m); cut(`mow:${m}`); }
     const others = (this._home.vacuums || []).filter((v) => !r.vacuums.includes(v) && this._vacAreasOf(v).includes(r.id));
     if (others.length) { const da = lang(h) === "da"; html += `<div class="card vclean"><h3>${da ? "Støvsug" : "Vacuum"}</h3><div class="vbtn one">${others.map((v) => `<button class="go" data-act="vclean" data-id="${esc(v)}" data-area="${esc(r.id)}"><ha-icon icon="mdi:robot-vacuum"></ha-icon>${da ? "Støvsug" : "Vacuum"} ${esc(r.name)} · ${esc(this._st(v)?.attributes?.friendly_name || v)}</button>`).join("")}</div></div>`; }
     cut("vclean");
@@ -1518,6 +1597,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "mealedit") { this._mealEdit = !this._mealEdit; this._sig = null; this._render(); }
       else if (a === "mealhide") { const hid = new Set(DashPilotCard._prefs?.meal_hidden || []); hid.has(id) ? hid.delete(id) : hid.add(id); this._savePrefs({ meal_hidden: [...hid] }); }
       else if (a === "vac") this._call("vacuum", el.dataset.s, { entity_id: id });
+      else if (a === "mow") this._call("lawn_mower", el.dataset.s, { entity_id: id });
       else if (a === "vfan") this._call("vacuum", "set_fan_speed", { entity_id: id, fan_speed: el.dataset.opt });
       else if (a === "vsel") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "vsegpick") { const set = (this._vsel[id] = this._vsel[id] || new Set()); set.has(el.dataset.seg) ? set.delete(el.dataset.seg) : set.add(el.dataset.seg); this._sig = null; this._render(); }
@@ -1757,6 +1837,21 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .vbtn button{height:44px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);font-size:14px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;text-align:center}
 .vbtn button.go{background:linear-gradient(135deg,#30d158,#0a84ff);border:0;box-shadow:0 0 20px -4px rgba(48,209,88,.8)}
 .vbtn.one{grid-template-columns:1fr}
+.mw::before{background:radial-gradient(90% 80% at 100% 0%,rgba(48,209,88,.20),transparent 60%),radial-gradient(70% 70% at 0% 100%,rgba(100,210,255,.10),transparent 60%)}
+.mwic{width:54px;height:54px;flex:none;border-radius:18px;display:grid;place-items:center;background:color-mix(in srgb,var(--vcol) 18%,rgba(255,255,255,.06));border:1px solid color-mix(in srgb,var(--vcol) 45%,transparent);color:var(--vcol)}
+.mwic ha-icon{--mdc-icon-size:30px}
+.lawnw{margin-top:12px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),0 10px 24px -14px rgba(0,0,0,.7)}
+.lawn{display:block;width:100%;height:auto;aspect-ratio:340/118}
+.mwpos{transition:transform 2.5s ease-in-out}
+.mwpos.mdock{transform:translate(32px,63px)}.mwpos.mstop{transform:translate(190px,72px)}.mwpos.mhome{transform:translate(70px,63px)}
+.mwpos.mrun{animation:mowrun 22s linear infinite}
+@keyframes mowrun{0%{transform:translate(70px,30px)}22%{transform:translate(310px,30px)}25%{transform:translate(310px,30px) scaleX(-1)}47%{transform:translate(70px,51px) scaleX(-1)}50%{transform:translate(70px,51px)}72%{transform:translate(310px,72px)}75%{transform:translate(310px,72px) scaleX(-1)}97%{transform:translate(70px,93px) scaleX(-1)}100%{transform:translate(70px,30px)}}
+.mwled{animation:blink 2s ease-in-out infinite}.mwchg{animation:blink 1.4s ease-in-out infinite}
+.clip circle{animation:clip .6s linear infinite}@keyframes clip{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(-8px)}}
+.mwchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.mwchips span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-size:12.5px}
+.mwchips ha-icon{--mdc-icon-size:15px;opacity:.75}
+.vc.mw .vbtn.n2{grid-template-columns:2fr 1fr}.vc.mw .vbtn.n1{grid-template-columns:1fr}
+@media (prefers-reduced-motion:reduce){.mwpos.mrun{animation:none;transform:translate(190px,51px)}}
 .warn{margin-top:10px;padding:8px 11px;border-radius:12px;background:rgba(255,159,10,.14);border:1px solid rgba(255,159,10,.35);color:#ffc46b;font-size:12.5px;display:flex;gap:7px;align-items:center;--mdc-icon-size:16px}
 .kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
 .cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}
