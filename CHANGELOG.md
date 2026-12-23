@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.4 – 2026-12-23
+- The aurora moves like it did at first again: its waves keep changing shape. It pauses while you scroll and whenever it can't be seen, and has no blur filter on top, so it stays smooth
+
 ## 0.29.3 – 2026-12-23
 - The soft rain from 0.29.1 is back: thin, calm drops (the round drops of 0.29.2 looked less good)
 

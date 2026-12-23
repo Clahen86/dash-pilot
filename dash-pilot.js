@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.3";
+const VERSION = "0.29.4";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -132,31 +132,26 @@ const SWITCH_NOT = /child|lock|b[øo]rn|indicat|indikat|led_indic|power_on|resto
 const SWITCH_DEV_NOT = ["light", "cover", "climate", "camera", "vacuum", "fan", "media_player", "lock", "lawn_mower", "water_heater"];
 // Nordlys: two curtains, each a soft wavy lower edge drawn again and again higher up, fading from bright green to violet -
 // so the light follows the wave like a real aurora; uneven rays rise from it (a still mask), and the waves move slowly.
-// The aurora: soft curtains of light with rays in them. Each curtain is drawn ONCE as a picture (an SVG image: rays,
-// fade and softness baked in) in two shapes; the graphics card only sways them and fades between the shapes. (It was a
-// live SVG whose waves were reshaped every frame under a mask and a blur filter - redrawn all the time, also while
-// scrolling, which made the page stutter.)
+// The aurora: soft wavy curtains whose waves keep changing shape (SVG animation). It costs a redraw every frame, so it
+// is paused while the page is scrolled and whenever it can't be seen - and has no blur filter on top any more.
 const AURORA = (() => {
-  const layers = (d, n, step, cols) => Array.from({ length: n }, (_, i) => {
+  const wave = (id, a, b, c, dur) => `<path id="${id}" fill="none" d="${a}"><animate attributeName="d" dur="${dur}s" repeatCount="indefinite" calcMode="spline"
+    keyTimes="0;.33;.66;1" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1" values="${a};${b};${c};${a}"/></path>`;
+  const layers = (id, n, step, cols) => Array.from({ length: n }, (_, i) => {
     const f = i / (n - 1), col = cols[Math.min(cols.length - 1, Math.floor(f * cols.length))];
-    return `<path d='${d}' transform='translate(0,${-i * step})' fill='none' stroke='${col}' stroke-width='${i ? 16 : 6}' stroke-opacity='${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}'/>`;
+    return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 16 : 6}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
   }).join("");
-  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x='${x}' y='0' width='${w}' height='300' fill='#fff' opacity='${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}'/>`; }).join("");
-  const pic = (d, n, step, cols) => {
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='none'><defs>
-      <filter id='s' x='-5%' y='-5%' width='110%' height='110%'><feGaussianBlur stdDeviation='1.7'/></filter>
-      <mask id='r'><rect width='400' height='300' fill='#555'/>${rays}</mask>
-      <linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff' stop-opacity='0'/><stop offset='.35' stop-color='#fff'/><stop offset='.62' stop-color='#fff'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></linearGradient>
-      <mask id='f'><rect width='400' height='300' fill='url(%23g)'/></mask></defs>
-      <g filter='url(%23s)'><g mask='url(%23f)'><g mask='url(%23r)'>${layers(d, n, step, cols)}</g></g></g></svg>`;
-    return `data:image/svg+xml,${encodeURIComponent(svg.replace(/\s+/g, " ")).replace(/'/g, "%27").replace(/%2523/g, "%23")}`;
-  };
-  const C1 = ["#b8ffe1", "#5dffb0", "#2bd6a2", "#2bd6a2", "#4fb3c9", "#6b4dff", "#8a5cff"], C2 = ["#9d7bff", "#8a5cff", "#c056e0", "#ff4fb8"];
-  const img = (cls, url) => `<img class="${cls}" src="${url}" alt="" decoding="async">`;
-  // three shapes per curtain, faded into one another in turn while the curtain sways and lifts: the waves seem to change
-  return `<div class="aur" data-keep data-key="aur" aria-hidden="true">
-    <div class="cw2">${img("cur2 a", pic("M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", 14, 7, C2))}${img("cur2 b", pic("M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", 14, 7, C2))}${img("cur2 c", pic("M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 14, 7, C2))}</div>
-    <div class="cw1">${img("cur1 a", pic("M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", 18, 8, C1))}${img("cur1 b", pic("M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", 18, 8, C1))}${img("cur1 c", pic("M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 18, 8, C1))}</div></div>`;
+  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.4 + ((i * 29) % 7) / 16).toFixed(2)}"/>`; }).join("");
+  return `<svg class="aur" data-keep data-key="aur2" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
+    ${wave("aw1", "M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", "M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", "M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 26)}
+    ${wave("aw2", "M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", "M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", "M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 34)}
+    <mask id="arays"><rect width="400" height="300" fill="#8c8c8c"/>${rays}</mask>
+    <linearGradient id="afade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff"/></linearGradient>
+    <mask id="afadem"><rect width="400" height="300" fill="url(#afade)"/></mask></defs>
+    <g mask="url(#afadem)"><g mask="url(#arays)">
+      <g class="cur2">${layers("aw2", 14, 7, ["#9d7bff", "#8a5cff", "#c056e0", "#ff4fb8"])}</g>
+      <g class="cur1">${layers("aw1", 18, 8, ["#b8ffe1", "#5dffb0", "#2bd6a2", "#2bd6a2", "#4fb3c9", "#6b4dff", "#8a5cff"])}</g>
+    </g></g></svg>`;
 })();
 const WXI = { sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", cloudy: "mdi:weather-cloudy",
   rainy: "mdi:weather-rainy", pouring: "mdi:weather-pouring", snowy: "mdi:weather-snowy", "snowy-rainy": "mdi:weather-snowy-rainy", fog: "mdi:weather-fog",
@@ -434,13 +429,27 @@ class DashPilotCard extends HTMLElement {
     if (DashPilotCard._scrollWatched) return;
     DashPilotCard._scrollWatched = true;
     const busy = () => {
-      if (!((DashPilotCard._busyUntil || 0) > Date.now())) DashPilotCard._all.forEach((c) => c._box?.classList.add("scrolling"));
+      const start = !((DashPilotCard._busyUntil || 0) > Date.now());
       DashPilotCard._busyUntil = Date.now() + 350;
+      if (start) DashPilotCard._all.forEach((c) => { c._box?.classList.add("scrolling"); c._aurSync(); });
       clearTimeout(DashPilotCard._busyT);
-      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => { c._box?.classList.remove("scrolling"); if (c._pending) c._soon(); }), 380);
+      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => { c._box?.classList.remove("scrolling"); c._aurSync(); if (c._pending) c._soon(); }), 380);
     };
     for (const ev of ["scroll", "wheel", "touchmove"]) window.addEventListener(ev, busy, { passive: true, capture: true });
     window.addEventListener("touchend", busy, { passive: true, capture: true });
+  }
+  // The aurora's waves run only while they can be seen and the page isn't being scrolled
+  _aurSync() {
+    const svg = this._box?.querySelector("svg.aur");
+    if (!svg || !svg.pauseAnimations) return;
+    if (svg !== this._aurEl) {
+      this._aurEl = svg; this._aurIo?.disconnect(); this._aurSeen = true; this._aurRun = undefined;
+      this._aurIo = new IntersectionObserver((e) => { this._aurSeen = !!e[0]?.isIntersecting; this._aurSync(); });
+      this._aurIo.observe(svg);
+      if (!DashPilotCard._visWatched) { DashPilotCard._visWatched = true; document.addEventListener("visibilitychange", () => DashPilotCard._all.forEach((c) => c._aurSync())); }
+    }
+    const run = this._aurSeen !== false && !document.hidden && !((DashPilotCard._busyUntil || 0) > Date.now()) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (run !== this._aurRun) { this._aurRun = run; run ? svg.unpauseAnimations() : svg.pauseAnimations(); }
   }
   _soon() {
     this._pending = true;
@@ -1662,6 +1671,7 @@ class DashPilotCard extends HTMLElement {
     if (!mounted) { style ? this.shadowRoot.prepend(style, box) : this.shadowRoot.prepend(box); this._box = box; }
     else morph(this._box, box);
     this._mountEp();
+    this._aurSync();
     const cv = this._box.querySelector(".wxc");
     if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
     if (!this._idleT && !this._idle) this._idleArm();
@@ -2041,18 +2051,10 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
 /* Nordlys: the aurora (AURORA) - soft wavy curtains behind the text, stronger at night, stars behind it */
 .aur{display:none}
-.d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;opacity:.75;contain:strict}
-.aur .cw1,.aur .cw2{position:absolute;inset:0;will-change:transform}
-.aur img{position:absolute;inset:0;width:100%;height:100%;will-change:opacity;backface-visibility:hidden;opacity:0}
-.aur .cw1{animation:aur1 19s ease-in-out infinite alternate}.aur .cw2{animation:aur2 25s ease-in-out infinite alternate;opacity:.75}
-.aur .cw1 img{animation:aurf 15s ease-in-out infinite}.aur .cw2 img{animation:aurf 21s ease-in-out infinite}
-.aur .cw1 .b{animation-delay:-5s}.aur .cw1 .c{animation-delay:-10s}.aur .cw2 .b{animation-delay:-7s}.aur .cw2 .c{animation-delay:-14s}
-@keyframes aur1{0%{transform:translate3d(-30px,4px,0) scaleY(.92)}50%{transform:translate3d(6px,-12px,0) scaleY(1.18)}100%{transform:translate3d(30px,0,0) scaleY(1)}}
-@keyframes aur2{0%{transform:translate3d(26px,0,0) scaleY(1.08)}50%{transform:translate3d(-8px,10px,0) scaleY(.9)}100%{transform:translate3d(-26px,-6px,0) scaleY(1.14)}}
-@keyframes aurf{0%,100%{opacity:1}28%{opacity:1}42%,86%{opacity:0}}
-/* while the page is scrolled the sky stands still: the phone only scrolls */
-.dp.scrolling .aur .cw1,.dp.scrolling .aur .cw2,.dp.scrolling .aur img,.dp.scrolling .sky i{animation-play-state:paused}
-@media (prefers-reduced-motion:reduce){.aur img,.aur .cw1,.aur .cw2{animation:none!important}.aur .a{opacity:1}}
+.d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;
+  opacity:.75;-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
+.d-nordlys .aur .cur2{opacity:.7}
+.dp.scrolling .sky i{animation-play-state:paused}
 .d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
 .d-nordlys .wrap::before{content:"";position:absolute;inset:0 0 auto 0;height:380px;z-index:-3;pointer-events:none;opacity:0;transition:opacity 2s;
   background-image:radial-gradient(circle,#fff 0 1px,transparent 1.4px),radial-gradient(circle,rgba(255,255,255,.7) 0 .8px,transparent 1.2px);
