@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.6 – 2026-12-23
+- Deep sea scrolls smoothly: the rising bubbles are drawn on the small canvas at the top (only when seen, still while scrolling) instead of moving a page-tall background every frame; the light rays pause while you scroll
+- The festive effects (Christmas, midsummer, party, Easter) only fill the top of the page and pause while you scroll
+
 ## 0.29.5 – 2026-12-23
 - The aurora looks exactly as it was made again, soft glow and colour included - it still pauses while you scroll and when it can't be seen
 

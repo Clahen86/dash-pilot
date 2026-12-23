@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.5";
+const VERSION = "0.29.6";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -38,10 +38,10 @@ class WeatherCanvas {
   seed() {
     const W = this.cv.width, H = this.cv.height, d = this.d, heavy = this.kind === "storm";
     // three depths: far (small, faint, slow) to near (long, clear, fast)
-    const depths = this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 430, heavy ? 56 : 38], [.7, 620, heavy ? 36 : 24], [1, 860, heavy ? 18 : 10]];
+    const depths = this.kind === "bubbles" ? [[.45, -26, 10], [.7, -40, 7], [1, -58, 4]] : this.kind === "snow" ? [[.45, 40, 18], [.7, 70, 12], [1, 110, 6]] : [[.4, 430, heavy ? 56 : 38], [.7, 620, heavy ? 36 : 24], [1, 860, heavy ? 18 : 10]];
     const per = (W / d) * (H / d) / 120000;
     this.parts = depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
-      l: (this.kind === "snow" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
+      l: (this.kind === "snow" || this.kind === "bubbles" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
   }
   go() { if (this.on || !this.seen || document.hidden || !this.cv.isConnected) return; this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t)); }
   stop() { this.on = false; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
@@ -56,12 +56,18 @@ class WeatherCanvas {
     const c = this.ctx, W = this.cv.width, H = this.cv.height, wind = .16;
     c.clearRect(0, 0, W, H);
     for (const p of this.parts) {
-      if (!this.still) { p.y += p.v * dt; p.x -= (this.kind === "snow" ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt); }
+      if (!this.still) { p.y += p.v * dt; p.x -= (this.kind === "snow" || this.kind === "bubbles" ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt); }
       if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
+      if (p.y < -20) { p.y = H + Math.random() * 40; p.x = Math.random() * W; }  // a bubble gone at the top starts below again
       if (p.x < -40) p.x += W + 80;
       const fade = Math.max(0, 1 - Math.max(0, p.y / H - .35) / .6);  // gone towards the bottom of the top area
       if (fade <= 0) continue;
-      if (this.kind === "snow") {
+      if (this.kind === "bubbles") {
+        // a small bubble: a thin bright ring with a glint
+        const r = (1.6 + p.z * 3.4) * this.d;
+        c.globalAlpha = p.a * fade; c.strokeStyle = "#7ff7ff"; c.lineWidth = .8 * this.d; c.beginPath(); c.arc(p.x, p.y, r, 0, 6.283); c.stroke();
+        c.globalAlpha = p.a * fade * .9; c.fillStyle = "#e8fdff"; c.beginPath(); c.arc(p.x - r * .35, p.y - r * .35, r * .28, 0, 6.283); c.fill();
+      } else if (this.kind === "snow") {
         const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
       } else {
         // a falling drop: a faint tail and a bright head
@@ -1664,7 +1670,8 @@ class DashPilotCard extends HTMLElement {
     // the stylesheet is read ONCE for every Dash Pilot card (a shared sheet): a room opened no longer parses it again
     const shared = DashPilotCard._sheet();
     if (shared && !this.shadowRoot.adoptedStyleSheets.includes(shared)) this.shadowRoot.adoptedStyleSheets = [...this.shadowRoot.adoptedStyleSheets, shared];
-    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" || wx === "snow" ? `<canvas class="wxc" data-keep data-key="wxc-${wx}" data-kind="${wx}"></canvas>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
+    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${(wx && this._c.design !== "paper") || this._c.design === "dybhav" ? (() => { const k = ["rain", "storm", "snow"].includes(wx) ? wx : this._c.design === "dybhav" ? "bubbles" : "";
+      return `<div class="wxfx${k === "bubbles" ? " bub" : ""}">${k ? `<canvas class="wxc" data-keep data-key="wxc-${k}" data-kind="${k}"></canvas>` : ""}</div>`; })() : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -2042,7 +2049,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .d-paper .nc{background:#fff;border:2px solid #000}.d-paper .nc ha-icon{color:#000}
 /* the real weather on the sky */
 .wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.wx-rain .wxfx,.wx-storm .wxfx,.wx-snow .wxfx{height:min(100%,560px);contain:strict}
+.wx-rain .wxfx,.wx-storm .wxfx,.wx-snow .wxfx,.wxfx.bub{height:min(100%,560px);contain:strict}
 .wxc{position:absolute;inset:0;width:100%;height:100%;display:block}
 .wx-storm .wxfx::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
 @keyframes flash{0%,93%,97%,100%{opacity:0}94%{opacity:.18}96%{opacity:.08}}
@@ -2057,7 +2064,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
   filter:blur(3px) saturate(1.15);opacity:.75;-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
 @container (min-width:900px){.d-nordlys .aur{filter:blur(7px) saturate(1.15)}}  /* stretched wide: softer, so the rays never look like a grid */
 .d-nordlys .aur .cur2{opacity:.7}
-.dp.scrolling .sky i{animation-play-state:paused}
+.dp.scrolling .sky i,.dp.scrolling .wrap::before{animation-play-state:paused}
 .d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
 .d-nordlys .wrap::before{content:"";position:absolute;inset:0 0 auto 0;height:380px;z-index:-3;pointer-events:none;opacity:0;transition:opacity 2s;
   background-image:radial-gradient(circle,#fff 0 1px,transparent 1.4px),radial-gradient(circle,rgba(255,255,255,.7) 0 .8px,transparent 1.2px);
@@ -2093,7 +2100,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
   background-image:radial-gradient(circle,rgba(255,80,80,.85) 0 2.6px,rgba(255,80,80,.25) 3.4px,transparent 4.4px),radial-gradient(circle,rgba(255,211,77,.85) 0 2.2px,rgba(255,211,77,.25) 3px,transparent 4px),radial-gradient(circle,rgba(255,255,255,.6) 0 1.2px,transparent 1.8px);
   background-size:160px 190px,110px 140px,70px 80px}
 @keyframes fbub{to{background-position:30px -760px,70px -560px,40px -320px}}
-.d-dybhav .fest-xmas::before{top:0;height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}.d-dybhav .fest-xmas::after{display:none}
+.d-dybhav .fest-xmas::before{top:0;bottom:auto;height:min(100%,560px);-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}.d-dybhav .fest-xmas::after{display:none}
 /* through the day: faint by day, more at dusk, all at night - Christmas turns to a few golden glints by day */
 .sun-day .fest-xmas.stars i{--c:#ffd166}.sun-day .fest-xmas.stars i:nth-child(3n),.sun-day .fest-xmas.stars i:nth-child(3n+1){display:none}
 .sun-day .fest-xmas.stars{opacity:.6}.sun-low .fest{opacity:.75}
@@ -2127,6 +2134,10 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
   -webkit-mask-image:radial-gradient(circle,transparent 25%,#000 40%,transparent 70%);mask-image:radial-gradient(circle,transparent 25%,#000 40%,transparent 70%);
   animation:burst 4.2s ease-out infinite;animation-delay:var(--d)}
 @keyframes burst{0%{transform:scale(.1);opacity:0}10%{opacity:1}70%{opacity:.6}100%{transform:scale(1.15);opacity:0}}
+/* the festive layers that move a background (it is redrawn every frame): only at the top of the page, and still while
+   the page is scrolled */
+.fest-midsummer::before,.fest-party::before,.fest-easter::before{bottom:auto;height:min(100%,560px)}
+.dp.scrolling .fest::before,.dp.scrolling .fest::after,.dp.scrolling .fest i,.dp.scrolling .fest .bat{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.fest::before,.fest::after,.fest i{animation:none!important}}
 /* the wall screen */
 .dp{position:relative}
@@ -2252,8 +2263,9 @@ button:focus-visible{outline:2px solid #7dffcf;outline-offset:2px}
   background:radial-gradient(130% 60% at 50% 0%,#0a3a63 0%,#03192e 45%,#010a14 85%)}
 .d-dybhav .sky .a1{background:#0a6aa8}.d-dybhav .sky .a2{background:#00a3c4;opacity:.7}.d-dybhav .sky .a3{background:#3b2bd6;opacity:.5}
 .d-dybhav .wrap::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,rgba(127,247,255,.9) 0 1.5px,transparent 2px),radial-gradient(circle,rgba(127,247,255,.6) 0 1px,transparent 1.5px);
-  background-size:170px 210px,110px 150px;background-position:20px 300px,70px 380px;opacity:.6;animation:rise 30s linear infinite}
-@keyframes rise{to{background-position:20px -120px,70px -40px}}
+  background-size:170px 210px,110px 150px;background-position:20px 300px,70px 380px;opacity:.35}
+/* (the rising bubbles are drawn on the canvas at the top - WeatherCanvas "bubbles": a page-tall background moved every
+   frame made fast scrolling stutter) */
 .d-dybhav .rooms{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
 .d-dybhav .r{border-radius:50%;aspect-ratio:1;align-items:center;justify-content:center;text-align:center;padding:10px;
   background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.26),rgba(255,255,255,.04) 38%,rgba(255,255,255,.02) 60%,rgba(120,220,255,.16) 100%);border:1px solid rgba(160,230,255,.32)}
