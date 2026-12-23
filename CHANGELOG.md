@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.28.2 – 2026-12-23
+- Smoother scrolling: the aurora is now drawn once and only moved and faded by the graphics card, the soft colours behind it need no blur filter, and app cards no longer blur what moves behind them - all three were redrawn every frame
+- Rain looks like rain: thin streaks, faint at the tail and brightest at the head, short and faint far away, long and clear close by
+
 ## 0.28.1 – 2026-12-23
 - Rain and snow look real: drops of different lengths slanting with the wind and soft flakes that sway, each in three layers at their own pace for depth
 - Smooth scrolling in rain and snow: the weather is moved by the graphics card instead of being redrawn every frame, and only at the top of the page

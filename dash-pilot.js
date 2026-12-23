@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.28.1";
+const VERSION = "0.28.2";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -25,14 +25,18 @@ const SNOW_BG = (() => {
   return `background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>${d}</svg>`).replace(/'/g, "%27").replace(/%2523/g, "%23")}')`;
 })();
 const RAIN_BG = (() => {
-  let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  let d = "";
-  for (let i = 0; i < 46; i++) {
-    const x = rnd() * 300, y = rnd() * 300, l = 10 + rnd() * 22, o = (.18 + rnd() * .4).toFixed(2);
-    d += `<line x1='${x.toFixed(1)}' y1='${y.toFixed(1)}' x2='${x.toFixed(1)}' y2='${(y + l).toFixed(1)}' stroke='rgba(205,228,255,${o})' stroke-width='${(.7 + rnd() * .6).toFixed(2)}' stroke-linecap='round'/>`;
-  }
-  // (inside a style="…" attribute: no double quotes, and the single ones escaped too)
-  return `background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>${d}</svg>`).replace(/'/g, "%27")}')`;
+  // a raindrop as the eye sees it falling: a thin streak, faint at its tail and brightest at its head (motion blur) -
+  // short and faint far away, long and a little wider close by
+  const tile = (seed, n, lo, hi, w, op) => {
+    let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    let d = "<defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#dfeeff' stop-opacity='0'/><stop offset='.7' stop-color='#e8f2ff' stop-opacity='.55'/><stop offset='1' stop-color='#ffffff' stop-opacity='.95'/></linearGradient></defs>";
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * 300, y = rnd() * 300, l = lo + rnd() * (hi - lo), ww = w * (.7 + rnd() * .6), o = (op * (.55 + rnd() * .45)).toFixed(2);
+      d += `<path d='M${x.toFixed(1)} ${y.toFixed(1)} L${(x + ww / 2).toFixed(2)} ${(y + l - ww / 2).toFixed(1)} Q${x.toFixed(1)} ${(y + l + ww / 2).toFixed(1)} ${(x - ww / 2).toFixed(2)} ${(y + l - ww / 2).toFixed(1)} Z' fill='url(%23g)' opacity='${o}'/>`;
+    }
+    return `background-image:url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'>${d}</svg>`).replace(/'/g, "%27").replace(/%2523/g, "%23")}')`;
+  };
+  return [tile(7, 70, 6, 14, .9, .55), tile(13, 44, 14, 28, 1.2, .75), tile(29, 22, 30, 52, 1.7, .9)];
 })();
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
@@ -92,24 +96,30 @@ const SWITCH_NOT = /child|lock|b[øo]rn|indicat|indikat|led_indic|power_on|resto
 const SWITCH_DEV_NOT = ["light", "cover", "climate", "camera", "vacuum", "fan", "media_player", "lock", "lawn_mower", "water_heater"];
 // Nordlys: two curtains, each a soft wavy lower edge drawn again and again higher up, fading from bright green to violet -
 // so the light follows the wave like a real aurora; uneven rays rise from it (a still mask), and the waves move slowly.
+// The aurora: soft curtains of light with rays in them. Each curtain is drawn ONCE as a picture (an SVG image: rays,
+// fade and softness baked in) in two shapes; the graphics card only sways them and fades between the shapes. (It was a
+// live SVG whose waves were reshaped every frame under a mask and a blur filter - redrawn all the time, also while
+// scrolling, which made the page stutter.)
 const AURORA = (() => {
-  const wave = (id, a, b, c, dur) => `<path id="${id}" fill="none" d="${a}"><animate attributeName="d" dur="${dur}s" repeatCount="indefinite" calcMode="spline"
-    keyTimes="0;.33;.66;1" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1" values="${a};${b};${c};${a}"/></path>`;
-  const layers = (id, n, step, cols) => Array.from({ length: n }, (_, i) => {
+  const layers = (d, n, step, cols) => Array.from({ length: n }, (_, i) => {
     const f = i / (n - 1), col = cols[Math.min(cols.length - 1, Math.floor(f * cols.length))];
-    return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 16 : 6}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
+    return `<path d='${d}' transform='translate(0,${-i * step})' fill='none' stroke='${col}' stroke-width='${i ? 16 : 6}' stroke-opacity='${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}'/>`;
   }).join("");
-  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}"/>`; }).join("");
-  return `<svg class="aur" data-keep data-key="aur" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
-    ${wave("aw1", "M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", "M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", "M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 26)}
-    ${wave("aw2", "M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", "M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", "M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 34)}
-    <mask id="arays"><rect width="400" height="300" fill="#555"/>${rays}</mask>
-    <linearGradient id="afade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff"/></linearGradient>
-    <mask id="afadem"><rect width="400" height="300" fill="url(#afade)"/></mask></defs>
-    <g mask="url(#afadem)"><g mask="url(#arays)">
-      <g class="cur2">${layers("aw2", 14, 7, ["#9d7bff", "#8a5cff", "#c056e0", "#ff4fb8"])}</g>
-      <g class="cur1">${layers("aw1", 18, 8, ["#b8ffe1", "#5dffb0", "#2bd6a2", "#2bd6a2", "#4fb3c9", "#6b4dff", "#8a5cff"])}</g>
-    </g></g></svg>`;
+  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x='${x}' y='0' width='${w}' height='300' fill='#fff' opacity='${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}'/>`; }).join("");
+  const pic = (d, n, step, cols) => {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300' preserveAspectRatio='none'><defs>
+      <filter id='s' x='-5%' y='-5%' width='110%' height='110%'><feGaussianBlur stdDeviation='1.7'/></filter>
+      <mask id='r'><rect width='400' height='300' fill='#555'/>${rays}</mask>
+      <linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff' stop-opacity='0'/><stop offset='.35' stop-color='#fff'/><stop offset='.62' stop-color='#fff'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></linearGradient>
+      <mask id='f'><rect width='400' height='300' fill='url(%23g)'/></mask></defs>
+      <g filter='url(%23s)'><g mask='url(%23f)'><g mask='url(%23r)'>${layers(d, n, step, cols)}</g></g></g></svg>`;
+    return `data:image/svg+xml,${encodeURIComponent(svg.replace(/\s+/g, " ")).replace(/'/g, "%27").replace(/%2523/g, "%23")}`;
+  };
+  const C1 = ["#b8ffe1", "#5dffb0", "#2bd6a2", "#2bd6a2", "#4fb3c9", "#6b4dff", "#8a5cff"], C2 = ["#9d7bff", "#8a5cff", "#c056e0", "#ff4fb8"];
+  const img = (cls, url) => `<img class="${cls}" src="${url}" alt="" decoding="async">`;
+  return `<div class="aur" data-keep data-key="aur" aria-hidden="true">
+    ${img("cur2 a", pic("M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", 14, 7, C2))}${img("cur2 b", pic("M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", 14, 7, C2))}
+    ${img("cur1 a", pic("M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", 18, 8, C1))}${img("cur1 b", pic("M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", 18, 8, C1))}</div>`;
 })();
 const WXI = { sunny: "mdi:weather-sunny", "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", cloudy: "mdi:weather-cloudy",
   rainy: "mdi:weather-rainy", pouring: "mdi:weather-pouring", snowy: "mdi:weather-snowy", "snowy-rainy": "mdi:weather-snowy-rainy", fog: "mdi:weather-fog",
@@ -1572,7 +1582,7 @@ class DashPilotCard extends HTMLElement {
     const sun = this._st("sun.sun"), el = num(sun?.attributes?.elevation);
     const sky = el == null ? "" : el > 18 ? "sun-day" : el > -6 ? "sun-low" : "sun-night";
     const wx = wxKind(this._weather()?.cond);
-    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" ? `<i class="rl r1" style="${RAIN_BG}"></i><i class="rl r2" style="${RAIN_BG}"></i><i class="rl r3" style="${RAIN_BG}"></i>` : wx === "snow" ? `<i class="sl s1" style="${SNOW_BG}"></i><i class="sl s2" style="${SNOW_BG}"></i><i class="sl s3" style="${SNOW_BG}"></i>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
+    tpl.innerHTML = `<style>${STYLE}</style><div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${wx && this._c.design !== "paper" ? `<div class="wxfx">${wx === "rain" || wx === "storm" ? `<i class="rl r1" style="${RAIN_BG[0]}"></i><i class="rl r2" style="${RAIN_BG[1]}"></i><i class="rl r3" style="${RAIN_BG[2]}"></i>` : wx === "snow" ? `<i class="sl s1" style="${SNOW_BG}"></i><i class="sl s2" style="${SNOW_BG}"></i><i class="sl s3" style="${SNOW_BG}"></i>` : ""}</div>` : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -1742,8 +1752,12 @@ ha-icon{--mdc-icon-size:21px}
 .dp{--bg:#05040b;--fg:#f4f1ff;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.09);--hl:linear-gradient(90deg,#7dffcf,#b59bff);
   font-family:Inter,"Segoe UI",Roboto,system-ui,sans-serif;color:var(--fg);background:var(--bg);min-height:100vh;border-radius:var(--ha-card-border-radius,0)}
 .wrap{position:relative;overflow:hidden;padding:22px 18px 40px;max-width:760px;margin:0 auto;min-height:100vh}
-.sky{position:absolute;inset:-90px -70px auto -70px;height:560px;filter:blur(48px);pointer-events:none}
-.sky i{position:absolute;border-radius:50%;display:block;animation:drift 22s ease-in-out infinite alternate}
+/* the northern lights: soft blobs made soft by a mask, not a blur filter - a blur over moving colour was redone every
+   frame (and while scrolling); a mask is drawn once and the graphics card only moves it */
+.sky{position:absolute;inset:-90px -70px auto -70px;height:560px;pointer-events:none;contain:strict}
+.sky i{position:absolute;border-radius:50%;display:block;animation:drift 22s ease-in-out infinite alternate;will-change:transform;
+  -webkit-mask-image:radial-gradient(closest-side,#000 15%,rgba(0,0,0,.55) 55%,transparent);mask-image:radial-gradient(closest-side,#000 15%,rgba(0,0,0,.55) 55%,transparent);transform-origin:center}
+.sky .a1,.sky .a2,.sky .a3{scale:1.55}
 .sky .a1{width:340px;height:260px;left:-20px;top:60px;background:#2bd6a2}
 .sky .a2{width:300px;height:240px;left:45%;top:10px;background:#6b4dff;animation-duration:28s}
 .sky .a3{width:240px;height:190px;left:15%;top:230px;background:#ff4fb8;opacity:.6;animation-duration:34s}
@@ -1900,7 +1914,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .emb{position:relative;margin-top:12px}
 .gpw{position:relative;margin-top:12px}.gpl{display:block;margin:0 4px 6px;font-size:13px;opacity:.8}
 .gpw .emb{margin-top:0}
-.emb,.ep{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:var(--dp-radius,26px)}
+.emb,.ep{background:color-mix(in srgb,var(--bg,#05040b) 50%,transparent);border-radius:var(--dp-radius,26px)}
 .emb>*,.ep>*{display:block;height:max-content}
 /* the day's plans */
 .agenda{margin:0 0 14px}.agenda h3{margin-bottom:6px}
@@ -1945,10 +1959,10 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 .wx-rain .wxfx,.wx-storm .wxfx{height:min(100%,1100px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 30%,transparent 85%);mask-image:linear-gradient(#000 0,#000 30%,transparent 85%)}
 .rl{position:absolute;left:-25%;right:-25%;top:-600px;height:calc(100% + 600px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
-.rl.r1{background-size:200px 200px;opacity:.45;animation:rainf 1.6s linear infinite}
-.rl.r2{background-size:300px 300px;opacity:.7;animation:rainm 1.05s linear infinite}
-.rl.r3{background-size:460px 460px;opacity:.55;filter:blur(.6px);animation:rainn .72s linear infinite}
-@keyframes rainf{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,200px,0)}}
+.rl.r1{background-size:220px 220px;opacity:.5;animation:rainf 1.6s linear infinite}
+.rl.r2{background-size:300px 300px;opacity:.65;animation:rainm 1.05s linear infinite}
+.rl.r3{background-size:460px 460px;opacity:.45;animation:rainn .72s linear infinite}
+@keyframes rainf{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,220px,0)}}
 @keyframes rainm{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,300px,0)}}
 @keyframes rainn{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,460px,0)}}
 .wx-storm .rl.r2{animation-duration:.8s}.wx-storm .rl.r3{animation-duration:.55s;opacity:.7}
@@ -1962,26 +1976,29 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 @keyframes snown{0%{transform:translate3d(0,0,0)}50%{transform:translate3d(26px,240px,0)}100%{transform:translate3d(0,480px,0)}}
 .wx-storm .wxfx::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
 @keyframes flash{0%,93%,97%,100%{opacity:0}94%{opacity:.18}96%{opacity:.08}}
-.wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{filter:blur(48px) saturate(.55) brightness(.7)}
-.wx-fog .sky{filter:blur(60px) saturate(.35) brightness(.9)}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
+.wx-cloud .sky,.wx-rain .sky,.wx-storm .sky{opacity:.38}
+.wx-fog .sky{opacity:.3}.wx-fog .wxfx{background:linear-gradient(180deg,rgba(220,225,235,.16),transparent 65%)}
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after,.rl,.sl{animation:none!important}}
 /* Nordlys: the aurora (AURORA) - soft wavy curtains behind the text, stronger at night, stars behind it */
 .aur{display:none}
-.d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;
-  filter:blur(3px) saturate(1.15);opacity:.75;-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
+.d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;opacity:.75;contain:strict}
+.aur img{position:absolute;inset:0;width:100%;height:100%;will-change:transform,opacity;backface-visibility:hidden}
+.aur .cur1.a{animation:aur1 26s ease-in-out infinite alternate}.aur .cur1.b{animation:aur1 26s ease-in-out infinite alternate,aurx 17s ease-in-out infinite alternate}
+.aur .cur2.a{animation:aur2 34s ease-in-out infinite alternate;opacity:.7}.aur .cur2.b{animation:aur2 34s ease-in-out infinite alternate,aurx 23s ease-in-out infinite alternate-reverse}
+@keyframes aur1{from{transform:translate3d(-18px,0,0) scaleY(1)}to{transform:translate3d(18px,-8px,0) scaleY(1.1)}}
+@keyframes aur2{from{transform:translate3d(16px,0,0) scaleY(1.05)}to{transform:translate3d(-16px,6px,0) scaleY(.95)}}
+@keyframes aurx{from{opacity:0}to{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.aur img{animation:none!important}}
 .d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
 .d-nordlys .wrap::before{content:"";position:absolute;inset:0 0 auto 0;height:380px;z-index:-3;pointer-events:none;opacity:0;transition:opacity 2s;
   background-image:radial-gradient(circle,#fff 0 1px,transparent 1.4px),radial-gradient(circle,rgba(255,255,255,.7) 0 .8px,transparent 1.2px);
   background-size:97px 83px,53px 61px;background-position:11px 7px,31px 23px}
 .d-nordlys.sun-night .wrap::before,.d-nordlys.sun-low .wrap::before{opacity:.5}
-.d-nordlys .aur .cur2{opacity:.7}
-@container (min-width:900px){.d-nordlys .aur{filter:blur(7px) saturate(1.15)}}  /* stretched wide: softer, so the rays never look like a grid */
 .d-nordlys.sun-day .aur{opacity:.3}.d-nordlys.sun-night .aur{opacity:.95}
 .d-nordlys.sun-night .sky,.d-nordlys.sun-low .sky{opacity:.55}
 .d-nordlys .say,.d-nordlys .time,.d-nordlys .date{text-shadow:0 1px 14px rgba(5,4,11,.55)}
 /* Nordlys through the day: faint by day, the aurora flares and dances at night */
 .d-nordlys.sun-day{background:#0a0c18}.d-nordlys.sun-day .sky{opacity:.42}
-.d-nordlys.sun-night .sky{filter:blur(42px) saturate(1.35) brightness(1.12)}
 .d-nordlys.sun-night .sky i{animation-duration:13s}.d-nordlys.sun-night .sky .a2{animation-duration:17s}.d-nordlys.sun-night .sky .a3{opacity:.8;animation-duration:21s}
 /* Dybhav through the day: light turquoise water with sunbeams by day, the deep dark sea at night */
 .d-dybhav.sun-day{background:radial-gradient(130% 60% at 50% 0%,#2aa7d6 0%,#0c5f92 42%,#03253f 85%)}
