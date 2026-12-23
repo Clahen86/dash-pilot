@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.31.0";
+const VERSION = "0.32.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -231,6 +231,8 @@ const kindOf = (name) => {
 };
 
 // Only what changed is touched, so icons, animations and a slider being dragged stay as they are.
+// a card of its own that is there - and when it isn't yet, Dash Pilot draws again the moment its code arrives
+function hasCard(tag) { if (customElements.get(tag)) return true; DashPilotCard._whenDefined(tag); return false; }
 // a date/time formatter is made once per language and form (making one each drawing took time on a phone)
 const FMT = new Map();
 function fmtr(lang, o) { const k = lang + JSON.stringify(o); let f = FMT.get(k); if (!f) { try { f = new Intl.DateTimeFormat(lang, o); } catch (e) { f = new Intl.DateTimeFormat("da", o); } FMT.set(k, f); } return f; }
@@ -1141,7 +1143,7 @@ class DashPilotCard extends HTMLElement {
     return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
   }
   _appCards() { return this._c.design !== "paper"; }  // our apps' cards are colourful: E-paper draws its own
-  _gp(r) { return !!(r.mood && customElements.get("glow-pilot-card") && this._appCards()); }
+  _gp(r) { return !!(r.mood && hasCard("glow-pilot-card") && this._appCards()); }
   _gpSlot(r, hideName) { return `<div class="emb" data-keep data-card="glow-pilot-card" data-area="${esc(r.id)}" data-key="gp:${esc(r.id)}" style="${tokenStyle(this._c.design)}${hideName ? ";--dp-gp-name:none" : ""}"></div>`; }
   _lightBlock(r, title) {
     if (this._gp(r)) return this._gpSlot(r, !title);  // on the room's own page its name is already in the heading
@@ -1236,7 +1238,7 @@ class DashPilotCard extends HTMLElement {
     const t = this.t, h = this._h, all = this._home.rooms;
     const withC = all.filter((r) => r.climate.length);
     const temps = all.filter((r) => !r.climate.length && this._roomNow(r).t != null);
-    const vp = !!(customElements.get("varmepilot-card") && this._st("sensor.varmepilot") && this._appCards());
+    const vp = !!(hasCard("varmepilot-card") && this._st("sensor.varmepilot") && this._appCards());
     const saved = this._st("sensor.varmepilot")?.attributes?.saved;
     const da = lang(h) === "da";
     if (vp) return `<div class="wrap">${this._header(t.heat)}
@@ -1436,7 +1438,7 @@ class DashPilotCard extends HTMLElement {
       <div class="vrooms">${rooms.map(([id, n]) => `<button class="rm ${sel.has(id) ? "on" : ""}" data-act="vsegpick" data-id="${esc(v)}" data-seg="${esc(id)}">${esc(n)}</button>`).join("")}</div>`;
   }
   _machinesHtml() {
-    const t = this.t, aw = customElements.get("appliance-watch-card") && (this._home.machines || []).length;
+    const t = this.t, aw = hasCard("appliance-watch-card") && (this._home.machines || []).length;
     return `<div class="wrap">${this._header(t.machinesT)}
       ${aw ? `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw" style="${tokenStyle(this._c.design)}"></div>` : ""}
       <div class="stack">${(this._home.vacuums || []).map((v) => this._vacBlock(v)).join("")}${(this._home.mowers || []).filter((m) => !this._home.rooms.some((r) => (r.mowers || []).includes(m))).map((m) => this._mowBlock(m)).join("")}</div></div>`;
@@ -1512,7 +1514,7 @@ class DashPilotCard extends HTMLElement {
     return `<div class="wrap">${this._header(t.food)}
       ${all.length > 1 ? `<div class="chips plans">${chips}<button class="edit" data-act="mealedit">${edit ? (dk ? "Færdig" : "Done") : (dk ? "Rediger" : "Edit")}</button></div>
         ${edit ? `<div class="mdesc plans">${dk ? "Tryk på en plan for at skjule eller vise den. Skjulte planer bruges aldrig." : "Tap a plan to hide or show it. Hidden plans are never used."}</div>` : ""}` : ""}
-      ${cur && customElements.get("madplan-card") ? `<div class="emb" data-keep data-card="madplan-card" data-entity="${esc(cur)}" data-key="mp:${esc(cur)}" style="${tokenStyle(this._c.design)}"></div>` : this._mealCard()}</div>`;
+      ${cur && hasCard("madplan-card") ? `<div class="emb" data-keep data-card="madplan-card" data-entity="${esc(cur)}" data-key="mp:${esc(cur)}" style="${tokenStyle(this._c.design)}"></div>` : this._mealCard()}</div>`;
   }
   _tiles() {
     const t = this.t, h = this._h;
@@ -1524,7 +1526,7 @@ class DashPilotCard extends HTMLElement {
     if (pv != null) tiles.push(`<div class="tile"><div><b>${fmt(h, pv, 2)}<em> kr</em></b><small>${t.priceNow}${this._cheap() ? ` · ${lang(h) === "da" ? "billig" : "cheap"} ${this._cheap().join("–")}` : ""}</small></div></div>`);
     return tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : "";
   }
-  _epCard() { return !!(customElements.get("energipilot-card") && this._st("sensor.energipilot")); }
+  _epCard() { return !!(hasCard("energipilot-card") && this._st("sensor.energipilot")); }
   // our apps' own cards, kept alive between renders (Energy Pilot, Varmepilot)
   // own cards for a page: the owner's, or on Energy without Energy Pilot the energy card already used elsewhere
   _ucPage() { return this._c.mode === "room" ? this._c.area : this._c.mode; }
@@ -1553,6 +1555,34 @@ class DashPilotCard extends HTMLElement {
     if (el.parentElement !== slot) slot.appendChild(el);
     el.hass = this._h;
   }
+  // A card of its own (Glow Pilot, Madplan, ...) whose code comes after Dash Pilot's: put in the moment it is there,
+  // not at the next drawing (that could be a second later)
+  static _whenDefined(tag) {
+    const W = (DashPilotCard._waiting = DashPilotCard._waiting || new Set());
+    if (W.has(tag)) return;
+    W.add(tag);
+    customElements.whenDefined(tag).then(() => DashPilotCard._all.forEach((c) => { if (c.isConnected) { c._sig = null; c._render(); } }));
+  }
+  static _heights() {
+    if (!DashPilotCard._hs) { try { DashPilotCard._hs = JSON.parse(localStorage.getItem("dash_pilot_heights") || "{}"); } catch (e) { DashPilotCard._hs = {}; } }
+    return DashPilotCard._hs;
+  }
+  // each card's height is remembered (on this device); once the card has drawn itself, its place lets go
+  static _sizeObs() {
+    if (DashPilotCard._ro) return DashPilotCard._ro;
+    DashPilotCard._ro = new ResizeObserver((es) => {
+      const hs = DashPilotCard._heights();
+      for (const e of es) {
+        const h = Math.round(e.contentRect.height), k = e.target.dataset.dpH;
+        if (!k || h < 8) continue;
+        hs[k] = h;
+        const slot = e.target.parentElement; if (slot?.style.minHeight) slot.style.minHeight = "";
+      }
+      clearTimeout(DashPilotCard._hsT);
+      DashPilotCard._hsT = setTimeout(() => { try { localStorage.setItem("dash_pilot_heights", JSON.stringify(hs)); } catch (e) { /* full */ } }, 2000);
+    });
+    return DashPilotCard._ro;
+  }
   _mountEp() {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
@@ -1562,11 +1592,14 @@ class DashPilotCard extends HTMLElement {
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
   }
   _embed(slot, tag, cfg, key) {
-    if (!customElements.get(tag)) return;
     key = key || tag;
+    // the place keeps the height the card had last time, so the page doesn't jump when it comes
+    const hk = slot.dataset.key || key, hs = DashPilotCard._heights();
+    if (!slot.firstElementChild && hs[hk] && !slot.style.minHeight) slot.style.minHeight = hs[hk] + "px";
+    if (!customElements.get(tag)) { DashPilotCard._whenDefined(tag); return; }
     let el = this._emb[key];
     if (!el) { el = this._emb[key] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
-    if (el.parentElement !== slot) slot.appendChild(el);
+    if (el.parentElement !== slot) { slot.appendChild(el); el.dataset.dpH = hk; DashPilotCard._sizeObs().observe(el); }
     el.hass = this._h;
     // Glow Pilot's "shadow mode / Glow Pilot controls" note doesn't belong on a dashboard; an adopted sheet
     // survives the card's own re-renders and works with older Glow Pilot versions too
@@ -1597,7 +1630,7 @@ class DashPilotCard extends HTMLElement {
     if (r.k === "kitchen") { html += this._mealCard(); cut("meal"); }
     if (r.lights.length) { html += this._lightBlock(r, false); cut("light"); }
     // Varmepilot runs the room: its own room card (temperature, plan, boost, + / −)
-    const vpRoom = this._appCards() && customElements.get("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
+    const vpRoom = this._appCards() && hasCard("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
     html += vpRoom ? `<div class="emb" data-keep data-card="varmepilot-room-card" data-area="${esc(r.id)}" data-key="vpr:${esc(r.id)}" style="${tokenStyle(this._c.design)}"></div>` : this._heatBlock(r, false);
     cut("heat");
     for (const m of r.media) {
@@ -1615,7 +1648,7 @@ class DashPilotCard extends HTMLElement {
       cut(`media:${m}`);
     }
     for (const c of r.covers) { html += this._coverBlock(c, r); cut(`cover:${c}`); }
-    if (r.machines.length && customElements.get("appliance-watch-card")) {
+    if (r.machines.length && hasCard("appliance-watch-card")) {
       html += `<div class="emb" data-keep data-card="appliance-watch-card" data-key="aw:${esc(r.id)}" data-entities="${esc(r.machines.join(","))}" style="${tokenStyle(this._c.design)}"></div>`;
       cut("machines");
     }

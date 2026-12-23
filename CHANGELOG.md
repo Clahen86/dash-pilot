@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.32.0 – 2026-12-23
+- The app cards (Glow Pilot, Madplan, Varmepilot, Energy Pilot, Machines) appear the moment their code is loaded, instead of waiting for the next redraw
+- Each card's place keeps the height it had last time, so the page no longer jumps when they arrive
+
 ## 0.31.0 – 2026-12-23
 - Smoother on phones, most of all when the phone wakes or the app is opened again: the page rests a moment and draws once, then the aurora and the weather start again
 - The aurora's slow waves are drawn 15 times a second instead of 60 - it looks the same and costs a quarter
