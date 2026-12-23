@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.1 – 2026-12-23
+- No more holding a lamp (holding is for moving cards): the small ⋯ next to a lamp opens its brightness, warmth, colour and effects
+
 ## 0.30.0 – 2026-12-23
 - Hold a lamp for its own controls: brightness, warmth, colour and its effects (Twinkly, WLED)
 - Lamps that are away (a Christmas tree packed up) are hidden and not counted

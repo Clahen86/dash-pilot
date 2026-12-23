@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.0";
+const VERSION = "0.30.1";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1083,7 +1083,7 @@ class DashPilotCard extends HTMLElement {
       <div class="slider"><i style="width:${bri}%"></i><span>${n.on ? bri + " %" : t.off}</span><b>${kel ? `${kel} K · ${kel < 3300 ? t.warm : t.cold}` : ""}</b>
       <input type="range" min="0" max="100" value="${bri}" data-act="bri" data-area="${esc(r.id)}" aria-label="${esc(r.name)}"></div>
       ${moods.length ? `<div class="moods">${moods.map((k) => `<button class="m ${moodSel.state === k ? "on" : ""}" style="--mc:${MOOD[k].c}" data-act="mood" data-id="${esc(r.mood)}" data-opt="${k}"><span class="d"></span>${esc(this._moodName(k))}</button>`).join("")}</div>` : ""}
-      <div class="lamps">${r.lights.filter((l) => this._st(l) && this._st(l).state !== "unavailable").map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<button class="lamp ${o ? "" : "off"}" data-act="toggle" data-lamp="${esc(l)}" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button>`; }).join("")}</div>${this._lampOpen && r.lights.includes(this._lampOpen) ? this._lampSheet(r, this._lampOpen) : ""}</div>`;
+      <div class="lamps">${r.lights.filter((l) => this._st(l) && this._st(l).state !== "unavailable").map((l) => { const s = this._st(l); const o = s?.state === "on"; const c = o && Array.isArray(s.attributes.rgb_color) ? `rgb(${s.attributes.rgb_color.join(",")})` : ""; return `<span class="lampw"><button class="lamp ${o ? "" : "off"}" data-act="toggle" data-id="${esc(l)}"><i ${c ? `style="background:${c};box-shadow:0 0 8px ${c}"` : ""}></i>${esc(this._short(s?.attributes?.friendly_name || l, r.name))}</button><button class="lmore ${this._lampOpen === l ? "on" : ""}" data-act="lampmore" data-id="${esc(l)}" aria-label="${lang(this._h) === "da" ? "Mere" : "More"}"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button></span>`; }).join("")}</div>${this._lampOpen && r.lights.includes(this._lampOpen) ? this._lampSheet(r, this._lampOpen) : ""}</div>`;
   }
   // One lamp's own controls - held a finger on it: brightness, warmth, colour and its effects (Twinkly, WLED)
   _lampSheet(r, l) {
@@ -1718,7 +1718,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
       else if (a === "floor") { this._floor = id; this._sig = null; this._render(); }
-      else if (a === "toggle") { if (this._lampHeld && Date.now() - this._lampHeld < 700) return; this._call(id.split(".")[0] === "switch" ? "switch" : "light", "toggle", { entity_id: id }); }
+      else if (a === "lampmore") { this._lampOpen = this._lampOpen === id ? null : id; this._sig = null; this._render(); }
+      else if (a === "toggle") { this._call(id.split(".")[0] === "switch" ? "switch" : "light", "toggle", { entity_id: id }); }
       else if (a === "lampx") { this._lampOpen = null; this._sig = null; this._render(); }
       else if (a === "lcol") this._call("light", "turn_on", { entity_id: id, rgb_color: el.dataset.c.split(",").map(Number) });
       else if (a === "lfx") this._call("light", "turn_on", { entity_id: id, effect: el.dataset.e });
@@ -1803,15 +1804,6 @@ class DashPilotCard extends HTMLElement {
       if (el.dataset?.act !== "bri" && el.dataset?.act !== "lbri") return;
       const box = el.parentElement; box.querySelector("i").style.width = el.value + "%"; box.querySelector("span").textContent = el.value + " %";
     });
-    // Hold a lamp: its own controls open under the room's lamps (brightness, colour, effects)
-    this.shadowRoot.addEventListener("pointerdown", (ev) => {
-      const b = ev.target.closest?.("[data-lamp]"); clearTimeout(this._lampT); if (!b || this._arr) return;
-      const xy = [ev.clientX, ev.clientY];
-      this._lampT = setTimeout(() => { this._lampHeld = Date.now(); navigator.vibrate?.(15); this._lampOpen = b.dataset.lamp; this._sig = null; this._render(); }, 480);
-      const stop = (e) => { if (e.type !== "pointermove" || Math.hypot(e.clientX - xy[0], e.clientY - xy[1]) > 10) { clearTimeout(this._lampT); ["pointerup", "pointercancel", "pointermove"].forEach((t) => this.shadowRoot.removeEventListener(t, stop)); } };
-      ["pointerup", "pointercancel", "pointermove"].forEach((t) => this.shadowRoot.addEventListener(t, stop));
-    });
-    this.shadowRoot.addEventListener("contextmenu", (ev) => { if (ev.target.closest?.("[data-lamp]")) ev.preventDefault(); });
     // edit mode: drag a room by its grip (finger or mouse); it swaps with the room under the pointer
     // Hold a finger on a room (home) or a block (room page) half a second: everything wiggles, the held one follows
     // the finger, the page scrolls by itself near the top and bottom, let go and it's saved. Admins only.
@@ -1819,7 +1811,7 @@ class DashPilotCard extends HTMLElement {
     this.shadowRoot.addEventListener("pointerdown", (ev) => {
       if (!this._canArrange() || ev.button > 0) return;
       const el = ev.target.closest?.(SEL);
-      if (!el || ev.target.closest("input,select,textarea,.slider,.lamp,.lsheet,[data-act='bhide'],[data-act='hhide'],.arrdone")) return;
+      if (!el || ev.target.closest("input,select,textarea,.slider,.lsheet,[data-act='bhide'],[data-act='hhide'],.arrdone")) return;
       clearTimeout(this._lp?.t);
       this._lp = { key: el.dataset.blk || el.dataset.hb, x: ev.clientX, y: ev.clientY, id: ev.pointerId, drag: false };
       this._lp.t = setTimeout(() => this._lpGo(), this._arr ? 160 : 500);
@@ -2251,7 +2243,8 @@ button.row{width:100%;text-align:left}
 .m .d{width:28px;height:28px;border-radius:50%;margin:0 auto 6px;background:var(--mc);display:block}
 .m.on{border-color:var(--mc);box-shadow:0 0 18px color-mix(in srgb,var(--mc) 45%,transparent)}
 .lamps{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;position:relative}
-.lamp{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lampw{display:inline-flex;align-items:stretch}.lampw .lamp{border-top-right-radius:0;border-bottom-right-radius:0}
+.lmore{border:0;border-radius:0 14px 14px 0;background:rgba(255,255,255,.045);color:inherit;opacity:.75;min-width:30px;font:inherit;font-size:14px;cursor:pointer;border-left:1px solid rgba(255,255,255,.08)}.lmore.on{opacity:1;color:#ffc94d}.lmore ha-icon{--mdc-icon-size:18px;display:block}
 .lsheet{margin-top:12px;padding:12px;border-radius:16px;background:rgba(0,0,0,.2);display:flex;flex-direction:column;gap:10px}
 .lsheet .sh{display:flex;justify-content:space-between;align-items:center}.lsheet .sh button{background:none;border:0;color:inherit;opacity:.7;font:inherit;cursor:pointer;min-height:36px}
 .lsheet .lct{width:100%;accent-color:#ffb43c}.sws,.fxs{display:flex;flex-wrap:wrap;gap:6px}
