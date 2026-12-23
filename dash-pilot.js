@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.27.0";
+const VERSION = "0.27.1";
 const GP_SHEET = new CSSStyleSheet(); GP_SHEET.replaceSync(".foot{display:none!important}");
 
 // ---------- small helpers ----------
@@ -1122,37 +1122,60 @@ class DashPilotCard extends HTMLElement {
     const bat = P.battery, C = 2 * Math.PI * 21, f = s.attributes.supported_features || 0;
     const charging = st === "docked" && bat != null && bat < 100;
     const fmt = (n) => Math.round(n).toLocaleString(da ? "da-DK" : "en-GB");
-    // the lawn from above: mown stripes, a hedge along the top, the dock at the left, the mower where it is
-    const stripes = Array.from({ length: 9 }, (_, i) => `<rect x="0" y="${14 + i * 10.6}" width="340" height="10.6" fill="${i % 2 ? "url(#lwA)" : "url(#lwB)"}"/>`).join("");
-    // grass blades scattered as in a real lawn (a fixed pseudo-random spread: the same every time, never in rows)
+    // ---- the garden from above, as real as it gets in a card: textured grass, light and shade, the mower's own cut
+    // direction (Ecovacs' "cut direction"), the lanes it has cut growing behind it while it mows ----
     const rnd = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-    const tufts = Array.from({ length: 70 }, (_, i) => { const x = 48 + rnd(i) * 288, y = 20 + rnd(i + 99) * 92, c = rnd(i + 7) > .5 ? "rgba(12,58,20,.42)" : "rgba(150,220,120,.22)";
-      return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l1 -3M${(x + 1.4).toFixed(1)} ${y.toFixed(1)}l.3 -3.4M${(x + 2.6).toFixed(1)} ${y.toFixed(1)}l-.6 -2.8" stroke="${c}" stroke-width=".7" stroke-linecap="round"/>`; }).join("");
-    // a flower bed and a few stepping stones at the edge of the lawn
-    const flowers = Array.from({ length: 9 }, (_, i) => `<circle cx="${(300 + rnd(i + 40) * 34).toFixed(1)}" cy="${(96 + rnd(i + 60) * 18).toFixed(1)}" r="${(1.6 + rnd(i + 80) * 1.4).toFixed(1)}" fill="${["#ff6b8b", "#ffd166", "#f4f1ff", "#c77dff"][i % 4]}"/>`).join("");
-    const stones = [[120, 108], [146, 112], [172, 108], [198, 112]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="5" fill="#8d8a80" stroke="rgba(0,0,0,.25)" stroke-width=".6"/>`).join("");
-    const mower = `<g class="mwr" transform="scale(1.25)"><ellipse cx="0" cy="3" rx="19" ry="16" fill="rgba(0,0,0,.28)"/>
-        <rect x="-21" y="-13" width="7" height="12" rx="2.5" fill="#1c1d22"/><rect x="-21" y="1" width="7" height="12" rx="2.5" fill="#1c1d22"/>
-        <rect x="14" y="-13" width="7" height="12" rx="2.5" fill="#1c1d22"/><rect x="14" y="1" width="7" height="12" rx="2.5" fill="#1c1d22"/>
-        <path d="M-15 -14 h26 a8 8 0 0 1 8 8 v12 a8 8 0 0 1 -8 8 h-26 a6 6 0 0 1 -6 -6 v-16 a6 6 0 0 1 6 -6z" fill="url(#mwBody)" stroke="rgba(255,255,255,.55)" stroke-width=".6"/>
-        <path d="M-11 -10 h18 a5 5 0 0 1 5 5 v10 a5 5 0 0 1 -5 5 h-18 a3 3 0 0 1 -3 -3 v-14 a3 3 0 0 1 3 -3z" fill="url(#mwTop)"/>
-        <circle cx="4" cy="0" r="4.6" fill="#0f1116" stroke="rgba(255,255,255,.35)" stroke-width=".6"/><circle cx="4" cy="0" r="1.6" fill="${col}" class="mwled"/>
-        <rect x="17" y="-6" width="3" height="12" rx="1.5" fill="#2b2d34"/></g>`;
-    const pos = { mowing: "mrun", returning: "mhome", paused: "mstop", error: "mstop" }[st] || "mdock";
+    const uid = `m${Math.abs([...m].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7))}`;
+    const dirId = Object.keys(this._h.entities || {}).find((id) => id.startsWith("number.") && this._h.entities[id].device_id === this._h.entities?.[m]?.device_id && /cut_direction|klipperetning|schnittrichtung/.test(id));
+    const ang = ((num(this._st(dirId)?.state) ?? 0) % 180 + 180) % 180;
+    // a lane's length inside the lawn (290 × 92 beside the dock, under the hedge), less room for the mower to turn
+    const rad = ang * Math.PI / 180, L = Math.max(30, Math.round(Math.abs(Math.cos(rad)) * 290 + Math.abs(Math.sin(rad)) * 92 - 46));
+    const CX = 195, CY = 72;  // the lawn's middle
+    const stripes = Array.from({ length: 48 }, (_, i) => `<rect x="-260" y="${-254 + i * 10.6}" width="520" height="10.6" fill="${i % 2 ? "#3d8f3c" : "#4fa64a"}"/>`).join("");
+    const blades = Array.from({ length: 160 }, (_, i) => { const x = 52 + rnd(i) * 286, y = 22 + rnd(i + 199) * 94, k = rnd(i + 7);
+      return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}q${(k - .5).toFixed(2)} -1.6 ${(k * 1.6 - .8).toFixed(2)} -${(2.4 + k * 1.6).toFixed(1)}" stroke="${k > .55 ? "rgba(9,52,16,.5)" : "rgba(170,235,140,.28)"}" stroke-width=".7" fill="none" stroke-linecap="round"/>`; }).join("");
+    const flowers = Array.from({ length: 14 }, (_, i) => `<circle cx="${(298 + rnd(i + 40) * 40).toFixed(1)}" cy="${(94 + rnd(i + 60) * 22).toFixed(1)}" r="${(1.4 + rnd(i + 80) * 1.5).toFixed(1)}" fill="${["#ff6b8b", "#ffd166", "#f7f4ff", "#c77dff", "#ff9e5e"][i % 5]}"/>`).join("");
+    const leaves = Array.from({ length: 10 }, (_, i) => `<ellipse cx="${(300 + rnd(i + 140) * 38).toFixed(1)}" cy="${(98 + rnd(i + 160) * 18).toFixed(1)}" rx="2.6" ry="1.2" transform="rotate(${Math.round(rnd(i + 180) * 180)} ${(300 + rnd(i + 140) * 38).toFixed(1)} ${(98 + rnd(i + 160) * 18).toFixed(1)})" fill="#2f6b2c"/>`).join("");
+    const stones = [[118, 110], [143, 113], [168, 110], [193, 113], [218, 110]].map(([x, y], i) => `<ellipse cx="${x}" cy="${y + 1.2}" rx="10" ry="5.4" fill="rgba(0,0,0,.25)"/><ellipse cx="${x}" cy="${y}" rx="10" ry="5.4" fill="url(#${uid}st)"/><ellipse cx="${x - 2 + rnd(i) * 3}" cy="${y - 1.4}" rx="4" ry="1.4" fill="rgba(255,255,255,.18)"/>`).join("");
+    const hedge = Array.from({ length: 30 }, (_, i) => { const x = i * 12 + rnd(i) * 5, r = 9 + rnd(i + 3) * 5; return `<circle cx="${x.toFixed(1)}" cy="${(9 + rnd(i + 9) * 4).toFixed(1)}" r="${r.toFixed(1)}" fill="url(#${uid}hd)"/>`; }).join("");
+    // Ecovacs GOAT from above: dark chassis, light shell, the black top with its red stop button, the camera bar in front,
+    // the RTK antenna at the back, big treaded drive wheels - drawn facing right (+x)
+    const tread = (x, y) => `<rect x="${x}" y="${y}" width="10" height="5.5" rx="2" fill="#141519"/>${[1.5, 3.5, 5.5, 7.5].map((d) => `<line x1="${x + d}" y1="${y + .6}" x2="${x + d}" y2="${y + 4.9}" stroke="#2c2e35" stroke-width=".8"/>`).join("")}`;
+    const goat = `<g class="goat"><ellipse cx="1" cy="3.5" rx="21" ry="15" fill="rgba(0,0,0,.32)" filter="url(#${uid}sh)"/>
+        ${tread(-17, -16.5)}${tread(-17, 11)}<rect x="12" y="-14" width="5" height="4" rx="1.5" fill="#1a1b20"/><rect x="12" y="10" width="5" height="4" rx="1.5" fill="#1a1b20"/>
+        <path d="M-18 -11 q0 -4 4 -4 h22 q12 0 14 11 v8 q-2 11 -14 11 h-22 q-4 0 -4 -4z" fill="#2a2c32"/>
+        <path d="M-16 -10 q0 -3 3 -3 h20 q10 0 12 9 v8 q-2 9 -12 9 h-20 q-3 0 -3 -3z" fill="url(#${uid}sl)" stroke="rgba(255,255,255,.7)" stroke-width=".5"/>
+        <path d="M-11 -7.5 h15 q6 0 7 5 v5 q-1 5 -7 5 h-15 q-2 0 -2 -2 v-11 q0 -2 2 -2z" fill="url(#${uid}tp)"/>
+        <circle cx="-5" cy="0" r="3.1" fill="#c8102e" stroke="#7a0a1c" stroke-width=".6"/><circle cx="-5.6" cy="-.7" r="1" fill="rgba(255,255,255,.45)"/>
+        <path d="M17 -6 q3 6 0 12" stroke="#0d0e12" stroke-width="3.2" fill="none" stroke-linecap="round"/><circle cx="18.2" cy="-2.6" r=".9" fill="#4aa8ff"/><circle cx="18.2" cy="2.6" r=".9" fill="#4aa8ff"/>
+        <circle cx="-13" cy="0" r="2.4" fill="#1a1b20" stroke="rgba(255,255,255,.4)" stroke-width=".5"/><circle cx="-13" cy="0" r=".9" fill="#d9dbe0"/>
+        <circle cx="6" cy="-4.6" r=".9" fill="${col}" class="mwled"/></g>`;
+    const lanes = [-16.5, -5.5, 5.5, 16.5];
+    const run = st === "mowing", away = ["mowing", "returning", "paused", "error"].includes(st);
+    const cut = run ? lanes.map((y, i) => `<rect class="lane l${i}" x="${-L / 2}" y="${y - 5.5}" width="${L}" height="11" fill="${i % 2 ? "#3d8f3c" : "#4fa64a"}"/>`).join("") : "";
+    const mowerIn = away ? `<g class="mwpos ${run ? "mrun" : st === "returning" ? "mhome" : "mstop"}" style="--L:${L / 2}px">${goat}${run ? `<g class="clip"><circle cx="-23" cy="-5" r="1" fill="#b6f0a8"/><circle cx="-26" cy="2" r=".8" fill="#b6f0a8"/><circle cx="-24" cy="7" r=".9" fill="#8fdc84"/></g>` : ""}</g>` : "";
     const scene = `<svg class="lawn" viewBox="0 0 340 118" preserveAspectRatio="xMidYMid slice"><defs>
-        <linearGradient id="lwA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f7d34"/><stop offset="1" stop-color="#3b8f3f"/></linearGradient>
-        <linearGradient id="lwB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3e9a43"/><stop offset="1" stop-color="#4caa4f"/></linearGradient>
-        <linearGradient id="mwBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f5f7"/><stop offset="1" stop-color="#b9bdc6"/></linearGradient>
-        <linearGradient id="mwTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3d46"/><stop offset="1" stop-color="#15161b"/></linearGradient>
-        <radialGradient id="lwSun" cx=".85" cy="0" r=".9"><stop offset="0" stop-color="rgba(255,240,180,.28)"/><stop offset="1" stop-color="rgba(255,240,180,0)"/></radialGradient></defs>
-      <rect width="340" height="118" fill="#2f7d34"/>${stripes}${tufts}
-      <rect x="0" y="0" width="340" height="16" fill="#1f5a26"/>${Array.from({ length: 24 }, (_, i) => `<circle cx="${i * 15 + 6}" cy="${12 + (i % 3)}" r="${8 + (i % 4)}" fill="${i % 2 ? "#235f2a" : "#1b4f22"}"/>`).join("")}
-      <rect x="0" y="38" width="50" height="50" rx="3" fill="rgba(150,140,115,.45)"/><rect x="2" y="44" width="42" height="38" rx="6" fill="#24262d" stroke="rgba(255,255,255,.22)" stroke-width=".8"/>
-      <path d="M2 48 a6 6 0 0 1 6 -6 h8 v44 h-8 a6 6 0 0 1 -6 -6z" fill="#3a3d46"/><rect x="18" y="58" width="22" height="2" rx="1" fill="rgba(255,215,120,.55)"/><rect x="18" y="66" width="22" height="2" rx="1" fill="rgba(255,215,120,.55)"/><circle cx="9" cy="63" r="2.2" fill="${charging ? "#30d158" : "rgba(255,255,255,.4)"}" class="${charging ? "mwchg" : ""}"/>
-      <path d="M292 118 Q296 92 340 90 V118Z" fill="#5a3b26"/>${flowers}${stones}
-      <rect width="340" height="118" fill="url(#lwSun)"/>
-      <g class="mwpos ${pos}">${mower}${st === "mowing" ? `<g class="clip"><circle cx="-24" cy="-4" r="1" fill="#9fe39f"/><circle cx="-27" cy="3" r=".8" fill="#9fe39f"/><circle cx="-25" cy="8" r=".9" fill="#7fd07f"/></g>` : ""}</g></svg>`;
-    const run = st === "mowing", can = (bit) => f & bit;
+        <filter id="${uid}gr" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.6 .45" numOctaves="3" seed="7"/><feColorMatrix values="0 0 0 0 .05  0 0 0 0 .22  0 0 0 0 .06  0 0 0 -1.6 1.15"/></filter>
+        <filter id="${uid}sh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6"/></filter>
+        <linearGradient id="${uid}sl" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#fbfbfd"/><stop offset=".6" stop-color="#dfe2e8"/><stop offset="1" stop-color="#aeb3bd"/></linearGradient>
+        <linearGradient id="${uid}tp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4d57"/><stop offset=".5" stop-color="#23252b"/><stop offset="1" stop-color="#121317"/></linearGradient>
+        <radialGradient id="${uid}st" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#b9b4a6"/><stop offset="1" stop-color="#7d786b"/></radialGradient>
+        <radialGradient id="${uid}hd" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#3f8a3a"/><stop offset=".7" stop-color="#1f5a24"/><stop offset="1" stop-color="#143d18"/></radialGradient>
+        <linearGradient id="${uid}hs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(0,20,0,.45)"/><stop offset="1" stop-color="rgba(0,20,0,0)"/></linearGradient>
+        <radialGradient id="${uid}sun" cx=".88" cy="-.1" r="1"><stop offset="0" stop-color="rgba(255,244,200,.32)"/><stop offset=".6" stop-color="rgba(255,244,200,.05)"/><stop offset="1" stop-color="rgba(0,0,0,.18)"/></radialGradient>
+        <clipPath id="${uid}lw"><rect x="50" y="24" width="290" height="94"/></clipPath></defs>
+      <rect width="340" height="118" fill="#3b8a3a"/>
+      <g clip-path="url(#${uid}lw)"><g transform="translate(${CX} ${CY}) rotate(${ang})">${run ? `<rect x="-260" y="-260" width="520" height="520" fill="#35803a"/>` : stripes}${cut}${mowerIn}</g></g>
+      <rect width="340" height="118" filter="url(#${uid}gr)" opacity="${run ? .75 : .5}"/>${blades}
+      <path d="M290 118 Q292 90 340 86 V118Z" fill="#4a3020"/><path d="M290 118 Q292 90 340 86" stroke="#6b4a32" stroke-width="2" fill="none"/>${leaves}${flowers}${stones}
+      <rect x="0" y="14" width="340" height="12" fill="url(#${uid}hs)"/>${hedge}
+      <rect x="0" y="34" width="52" height="58" rx="4" fill="#a39a86"/><rect x="0" y="34" width="52" height="58" rx="4" fill="url(#${uid}gr)" opacity=".25"/>
+      <path d="M2 40 h40 a6 6 0 0 1 6 6 v34 a6 6 0 0 1 -6 6 h-40z" fill="#2b2d33" stroke="rgba(255,255,255,.2)" stroke-width=".7"/>
+      <path d="M2 40 h14 v46 h-14z" fill="#3c3f48"/><rect x="20" y="56" width="24" height="2" rx="1" fill="rgba(255,210,110,.55)"/><rect x="20" y="68" width="24" height="2" rx="1" fill="rgba(255,210,110,.55)"/>
+      <circle cx="9" cy="63" r="2.2" fill="${charging ? "#30d158" : "rgba(255,255,255,.45)"}" class="${charging ? "mwchg" : ""}"/>
+      ${away ? "" : `<g transform="translate(30 63) scale(-1 1)">${goat}</g>`}
+      <rect width="340" height="118" fill="url(#${uid}sun)"/></svg>`;
+    const can = (bit) => f & bit;
     const main = run && can(4) ? `<button data-act="mow" data-s="pause" data-id="${esc(m)}"><ha-icon icon="mdi:pause"></ha-icon>${da ? "Pause" : "Pause"}</button>`
       : `<button class="go" data-act="mow" data-s="start_mowing" data-id="${esc(m)}"><ha-icon icon="mdi:play"></ha-icon>${st === "paused" ? (da ? "Fortsæt" : "Resume") : (da ? "Klip græsset" : "Mow the lawn")}</button>`;
     const chips = [P.blade != null ? `<span><ha-icon icon="mdi:fan"></ha-icon>${da ? "Knive" : "Blades"} ${Math.round(P.blade)}%</span>` : "",
@@ -1843,15 +1866,21 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .lawnw{margin-top:12px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(0,0,0,.2),0 10px 24px -14px rgba(0,0,0,.7)}
 .lawn{display:block;width:100%;height:auto;aspect-ratio:340/118}
 .mwpos{transition:transform 2.5s ease-in-out}
-.mwpos.mdock{transform:translate(32px,63px)}.mwpos.mstop{transform:translate(190px,72px)}.mwpos.mhome{transform:translate(70px,63px)}
-.mwpos.mrun{animation:mowrun 22s linear infinite}
-@keyframes mowrun{0%{transform:translate(70px,30px)}22%{transform:translate(310px,30px)}25%{transform:translate(310px,30px) scaleX(-1)}47%{transform:translate(70px,51px) scaleX(-1)}50%{transform:translate(70px,51px)}72%{transform:translate(310px,72px)}75%{transform:translate(310px,72px) scaleX(-1)}97%{transform:translate(70px,93px) scaleX(-1)}100%{transform:translate(70px,30px)}}
+.mwpos.mstop{transform:translate(0,5.5px)}.mwpos.mhome{transform:translate(calc(var(--L) * -1),-5.5px) scaleX(-1)}
+.mwpos.mrun{animation:mowrun 24s linear infinite}
+@keyframes mowrun{0%{transform:translate(calc(var(--L) * -1),-16.5px)}22%{transform:translate(var(--L),-16.5px)}25%{transform:translate(var(--L),-5.5px) scaleX(-1)}47%{transform:translate(calc(var(--L) * -1),-5.5px) scaleX(-1)}50%{transform:translate(calc(var(--L) * -1),5.5px)}72%{transform:translate(var(--L),5.5px)}75%{transform:translate(var(--L),16.5px) scaleX(-1)}97%{transform:translate(calc(var(--L) * -1),16.5px) scaleX(-1)}100%{transform:translate(calc(var(--L) * -1),-16.5px)}}
+.lane{transform-box:fill-box;animation:24s linear infinite}
+.lane.l0{transform-origin:left;animation-name:ln0}.lane.l1{transform-origin:right;animation-name:ln1}.lane.l2{transform-origin:left;animation-name:ln2}.lane.l3{transform-origin:right;animation-name:ln3}
+@keyframes ln0{0%{transform:scaleX(0)}22%,99%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes ln1{0%,25%{transform:scaleX(0)}47%,99%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes ln2{0%,50%{transform:scaleX(0)}72%,99%{transform:scaleX(1)}100%{transform:scaleX(0)}}
+@keyframes ln3{0%,75%{transform:scaleX(0)}97%,99%{transform:scaleX(1)}100%{transform:scaleX(0)}}
 .mwled{animation:blink 2s ease-in-out infinite}.mwchg{animation:blink 1.4s ease-in-out infinite}
 .clip circle{animation:clip .6s linear infinite}@keyframes clip{from{opacity:1;transform:translateX(0)}to{opacity:0;transform:translateX(-8px)}}
 .mwchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.mwchips span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);font-size:12.5px}
 .mwchips ha-icon{--mdc-icon-size:15px;opacity:.75}
 .vc.mw .vbtn.n2{grid-template-columns:2fr 1fr}.vc.mw .vbtn.n1{grid-template-columns:1fr}
-@media (prefers-reduced-motion:reduce){.mwpos.mrun{animation:none;transform:translate(190px,51px)}}
+@media (prefers-reduced-motion:reduce){.mwpos.mrun,.lane{animation:none}}
 .warn{margin-top:10px;padding:8px 11px;border-radius:12px;background:rgba(255,159,10,.14);border:1px solid rgba(255,159,10,.35);color:#ffc46b;font-size:12.5px;display:flex;gap:7px;align-items:center;--mdc-icon-size:16px}
 .kind{margin-left:auto;font-size:11.5px;letter-spacing:.04em;text-transform:none;padding:4px 10px;border-radius:12px;background:rgba(255,255,255,.08);opacity:1}
 .cov h3{align-items:center;gap:8px}.ask{font-size:12px;opacity:.7;align-self:center;margin-right:4px}

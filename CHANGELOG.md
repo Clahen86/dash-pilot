@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.27.1 – 2026-12-23
+- Robot lawn mower: a far more lifelike garden - textured grass with sunlight and the hedge's shade, the stripes in your mower's own cut direction, the lanes it has cut appearing behind it while it mows, and an Ecovacs GOAT drawn from above
+
 ## 0.27.0 – 2026-12-23
 - Robot lawn mower: its own card - the lawn seen from above in mown stripes with the dock, the mower driving its lanes while it mows (home in its dock when it's done), battery, blade life, the last and all mowings, and buttons to mow, pause and send it home. It lives in its own area, or by itself in the outdoor one (garden, "udendørs" …)
 
