@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.3 – 2026-12-23
+- The soft rain from 0.29.1 is back: thin, calm drops (the round drops of 0.29.2 looked less good)
+
 ## 0.29.2 – 2026-12-23
 - Rain falls as real drops: a round, glassy drop with a short trail behind it, and a glint of light on the closest ones
 
