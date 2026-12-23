@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.7";
+const VERSION = "0.31.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -29,8 +29,11 @@ class WeatherCanvas {
     this.sprites = kind === "snow" ? [3, 5, 8].map((r) => { const c = document.createElement("canvas"); c.width = c.height = r * 4; const x = c.getContext("2d"), g = x.createRadialGradient(r * 2, r * 2, 0, r * 2, r * 2, r * 2);
       g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(.45, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, r * 4, r * 4); return c; }) : null;
   }
+  // The canvas's size comes from a ResizeObserver: asking the page for it in every frame made the phone lay the whole
+  // page out again 30 times a second (and right after waking, when the page had just been drawn, that was felt)
   size() {
-    const d = Math.min(2, devicePixelRatio || 1), w = Math.round(this.cv.clientWidth * d), h = Math.round(this.cv.clientHeight * d);
+    if (!this.ro) { this.ro = new ResizeObserver((e) => { const b = e[0]?.contentRect; if (b) this.box = [b.width, b.height]; }); this.ro.observe(this.cv); this.box = [this.cv.clientWidth, this.cv.clientHeight]; }
+    const d = Math.min(2, devicePixelRatio || 1), w = Math.round(this.box[0] * d), h = Math.round(this.box[1] * d);
     if (!w || !h) return false;
     if (w !== this.cv.width || h !== this.cv.height) { this.cv.width = w; this.cv.height = h; this.d = d; this.seed(); }
     return true;
@@ -46,17 +49,19 @@ class WeatherCanvas {
   // Home Assistant moves a view's card out and back in when you change room - so quickly that the observer may not
   // say it is seen again: the canvas then looks for itself, so the rain never stops after a room change
   looks() { const r = this.cv.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; }
-  later() { clearTimeout(this.lt); if (this.cv.isConnected) this.lt = setTimeout(() => this.go(), 1000); }
-  go() {
+  later() { clearTimeout(this.lt); if (this.cv.isConnected) this.lt = setTimeout(() => this.go(true), 1000); }
+  // it looks for itself only a second later (the fallback): asked right after the page was drawn, it made the phone
+  // lay the whole page out at once - the observer says it within a frame anyway
+  go(look) {
     if (this.on || !this.cv.isConnected) return;
     if (document.hidden) { this.later(); return; }
-    if (!this.seen && this.looks()) this.seen = true;
+    if (!this.seen && look && this.looks()) this.seen = true;
     if (!this.seen) { this.later(); return; }
     this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t));
   }
-  stop() { this.on = false; clearTimeout(this.lt); this.cv = { isConnected: false }; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
+  stop() { this.on = false; clearTimeout(this.lt); this.cv = { isConnected: false }; this.io.disconnect(); this.ro?.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
   frame(t) {
-    if (!this.cv.isConnected) { this.on = false; this.why = "gone"; setTimeout(() => this.go(), 400); return; }  // put away: looks again when it is back
+    if (!this.cv.isConnected) { this.on = false; this.why = "gone"; setTimeout(() => this.go(true), 400); return; }  // put away: looks again when it is back
     // Not seen (scrolled away, another app): it rests - and looks again every second for itself, since the phone's
     // "seen again" doesn't always come after Home Assistant has moved the card (the rain flashed and was gone)
     if (document.hidden || (!this.seen && !this.looks())) { this.on = false; this.why = document.hidden ? "hidden" : "unseen"; this.later(); return; }
@@ -226,6 +231,9 @@ const kindOf = (name) => {
 };
 
 // Only what changed is touched, so icons, animations and a slider being dragged stay as they are.
+// a date/time formatter is made once per language and form (making one each drawing took time on a phone)
+const FMT = new Map();
+function fmtr(lang, o) { const k = lang + JSON.stringify(o); let f = FMT.get(k); if (!f) { try { f = new Intl.DateTimeFormat(lang, o); } catch (e) { f = new Intl.DateTimeFormat("da", o); } FMT.set(k, f); } return f; }
 function morph(from, to) {
   if (from.nodeType === 1 && from.hasAttribute("data-keep") && to.nodeType === 1 && to.hasAttribute("data-keep")) {
     if ((from.getAttribute("data-key") || "") === (to.getAttribute("data-key") || "")) return;
@@ -439,7 +447,8 @@ const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "m
 
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
-  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); requestAnimationFrame(() => this._wx?.go()); setTimeout(() => this._wx?.go(), 600); }
+  // Opened: the page is shown first, the aurora and the weather start half a second after (a calm first moment)
+  connectedCallback() { if (!DashPilotCard._opened) { DashPilotCard._opened = true; DashPilotCard._quiet(500); } DashPilotCard._all.add(this); DashPilotCard._watchScroll(); requestAnimationFrame(() => this._wx?.go()); setTimeout(() => this._wx?.go(true), 600); }
   // A sensor changing (a temperature every few seconds somewhere in the house) draws the page again - never in the
   // middle of a scroll or a swipe (it made scrolling stutter), and at most about once a second. What the user taps is
   // drawn at once (those call _render directly).
@@ -451,15 +460,21 @@ class DashPilotCard extends HTMLElement {
   static _watchScroll() {
     if (DashPilotCard._scrollWatched) return;
     DashPilotCard._scrollWatched = true;
-    const busy = () => {
-      const start = !((DashPilotCard._busyUntil || 0) > Date.now());
-      DashPilotCard._busyUntil = Date.now() + 350;
-      if (start) DashPilotCard._all.forEach((c) => { c._box?.classList.add("scrolling"); c._aurSync(); });
-      clearTimeout(DashPilotCard._busyT);
-      DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => { c._box?.classList.remove("scrolling"); c._aurSync(); if (c._pending) c._soon(); }), 380);
-    };
+    const busy = () => DashPilotCard._quiet(350);
     for (const ev of ["scroll", "wheel", "touchmove"]) window.addEventListener(ev, busy, { passive: true, capture: true });
     window.addEventListener("touchend", busy, { passive: true, capture: true });
+    // Back from another app or a dark screen: the phone first shows the page as it was, and Home Assistant hands every
+    // state again as it connects. The page rests a moment (as while scrolling) - one calm drawing after, and the
+    // aurora, the rain and the sky start again when the phone has caught its breath
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) DashPilotCard._quiet(700); });
+  }
+  // A short rest: no drawing again, the weather and the waves stand still - and all go on when it is over
+  static _quiet(ms) {
+    const start = !((DashPilotCard._busyUntil || 0) > Date.now());
+    DashPilotCard._busyUntil = Math.max(DashPilotCard._busyUntil || 0, Date.now() + ms);
+    if (start) DashPilotCard._all.forEach((c) => { c._box?.classList.add("scrolling"); c._aurSync(); });
+    clearTimeout(DashPilotCard._busyT);
+    DashPilotCard._busyT = setTimeout(() => DashPilotCard._all.forEach((c) => { c._box?.classList.remove("scrolling"); c._aurSync(); if (c._pending) c._soon(); }), DashPilotCard._busyUntil - Date.now() + 30);
   }
   // The aurora's waves run only while they can be seen and the page isn't being scrolled
   _aurSync() {
@@ -472,7 +487,22 @@ class DashPilotCard extends HTMLElement {
       if (!DashPilotCard._visWatched) { DashPilotCard._visWatched = true; document.addEventListener("visibilitychange", () => DashPilotCard._all.forEach((c) => c._aurSync())); }
     }
     const run = this._aurSeen !== false && !document.hidden && !((DashPilotCard._busyUntil || 0) > Date.now()) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (run !== this._aurRun) { this._aurRun = run; run ? svg.unpauseAnimations() : svg.pauseAnimations(); }
+    if (run !== this._aurRun) { this._aurRun = run; svg.pauseAnimations(); svg.setCurrentTime(DashPilotCard._aurT || 0); if (run) DashPilotCard._aurGo(); }
+  }
+  // The waves are stepped about 15 times a second by one clock for every card, not 60: they move so slowly (a wave
+  // takes half a minute) that it looks the same - and the phone draws the big soft aurora a quarter as often
+  static _aurGo() {
+    if (DashPilotCard._aurRaf) return;
+    let last = 0;
+    const step = (t) => {
+      const on = [...DashPilotCard._all].filter((c) => c._aurRun && c._aurEl?.isConnected);
+      if (!on.length) { DashPilotCard._aurRaf = null; return; }
+      DashPilotCard._aurRaf = requestAnimationFrame(step);
+      if (last && t - last < 64) return;
+      DashPilotCard._aurT = (DashPilotCard._aurT || 0) + (last ? Math.min(0.2, (t - last) / 1000) : 0); last = t;
+      for (const c of on) c._aurEl.setCurrentTime(DashPilotCard._aurT);
+    };
+    DashPilotCard._aurRaf = requestAnimationFrame(step);
   }
   _soon() {
     this._pending = true;
@@ -717,9 +747,9 @@ class DashPilotCard extends HTMLElement {
   _header(title) {
     const h = this._h, now = new Date();
     // 12-hour locales: "4:01" big and "PM" small beside it, so the clock stays on one line
-    const parts = new Intl.DateTimeFormat(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
+    const parts = fmtr(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
     const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => esc(p.value)).join("").trim(), ampm = parts.find((p) => p.type === "dayPeriod")?.value;
-    const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
+    const date = fmtr(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" }).format(now);
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
     return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}${this._wxHtml()}${!title && this._c.design === "sol" ? this._sunArc() : ""}
@@ -1083,9 +1113,9 @@ class DashPilotCard extends HTMLElement {
   _saver() {
     if (!this._idle || this._c.mode !== "home") return "";
     const h = this._h, now = new Date(), w = this._weather();
-    const parts = new Intl.DateTimeFormat(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
+    const parts = fmtr(h.locale?.language || "da", { hour: "numeric", minute: "2-digit" }).formatToParts(now);
     const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => esc(p.value)).join("").trim(), ap = parts.find((p) => p.type === "dayPeriod")?.value;
-    const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
+    const date = fmtr(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" }).format(now);
     const hr = now.getHours(), dim = hr >= 23 || hr < 6;
     return `<div class="saver ${dim ? "dim" : ""}" data-act="wake"><div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}
       <div class="sv"><div class="stime">${time}${ap ? `<small>${esc(ap)}</small>` : ""}</div><div class="sdate">${esc(date)}${w?.t != null ? ` · ${Math.round(w.t)}°` : ""}</div>
@@ -1093,8 +1123,10 @@ class DashPilotCard extends HTMLElement {
   }
   _idleArm() {
     clearTimeout(this._idleT);
-    if (this._c.mode !== "home" || !this._box || this._box.clientWidth < 700 || this._editing) return;
-    this._idleT = setTimeout(() => { if (!this._lp && !this._arr) { this._idle = true; this._sig = null; this._render(); } }, 120000);
+    if (this._c.mode !== "home" || !this._box || this._editing) return;
+    // the width is asked when the two minutes are up - not right after each drawing, where it made the phone lay out
+    // the whole page again at once
+    this._idleT = setTimeout(() => { if (!this._lp && !this._arr && this._box?.clientWidth >= 700) { this._idle = true; this._sig = null; this._render(); } }, 120000);
   }
   _scroller() {
     let n = this;
@@ -1736,7 +1768,7 @@ class DashPilotCard extends HTMLElement {
     this._aurSync();
     const cv = this._box.querySelector(".wxc");
     if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
-    else if (this._wx) requestAnimationFrame(() => this._wx?.go());  // drawn again (a room change): the weather goes on
+    else if (this._wx) requestAnimationFrame(() => this._wx?.go(true));  // drawn again (a room change): the weather goes on
     if (this._c.debug_weather && !this._dbgT) this._dbgWeather();
     if (!this._idleT && !this._idle) this._idleArm();
   }

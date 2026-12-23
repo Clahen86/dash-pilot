@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.31.0 – 2026-12-23
+- Smoother on phones, most of all when the phone wakes or the app is opened again: the page rests a moment and draws once, then the aurora and the weather start again
+- The aurora's slow waves are drawn 15 times a second instead of 60 - it looks the same and costs a quarter
+- The rain no longer makes the phone lay out the whole page in every frame
+- Opening is faster (clock and date formats are made once, no extra layout after each drawing)
+
 ## 0.30.7 – 2026-12-23
 - The rain and snow are back in the rooms (they build their own heading, and 0.30.5 only gave the weather to the shared one)
 
