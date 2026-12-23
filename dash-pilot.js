@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.4";
+const VERSION = "0.30.5";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -56,22 +56,26 @@ class WeatherCanvas {
   }
   stop() { this.on = false; clearTimeout(this.lt); this.cv = { isConnected: false }; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
   frame(t) {
-    if (!this.cv.isConnected) { this.on = false; setTimeout(() => this.go(), 400); return; }  // put away: looks again when it is back
+    if (!this.cv.isConnected) { this.on = false; this.why = "gone"; setTimeout(() => this.go(), 400); return; }  // put away: looks again when it is back
     // Not seen (scrolled away, another app): it rests - and looks again every second for itself, since the phone's
     // "seen again" doesn't always come after Home Assistant has moved the card (the rain flashed and was gone)
-    if (document.hidden || (!this.seen && !this.looks())) { this.on = false; this.later(); return; }
+    if (document.hidden || (!this.seen && !this.looks())) { this.on = false; this.why = document.hidden ? "hidden" : "unseen"; this.later(); return; }
     this.seen = true;
     requestAnimationFrame((n) => this.frame(n));
     if (this.last && t - this.last < 32) return;  // about 30 a second
     const dt = Math.min(.05, (t - (this.last || t)) / 1000); this.last = t;
-    if ((DashPilotCard._busyUntil || 0) > Date.now()) return;  // scrolling: the weather stands still
-    if (!this.size()) return;
+    this.n = (this.n || 0) + 1;
+    if ((DashPilotCard._busyUntil || 0) > Date.now()) { this.why = "busy"; return; }  // scrolling: the weather stands still
+    if (!this.size()) { this.why = "size0"; return; }
+    this.why = "draw"; this.drawn = (this.drawn || 0) + 1;
     const c = this.ctx, W = this.cv.width, H = this.cv.height, wind = .16;
     c.clearRect(0, 0, W, H);
     for (const p of this.parts) {
       if (!this.still) { p.y += p.v * dt; p.x -= (this.kind === "snow" || this.kind === "bubbles" ? Math.sin(t / 1400 + p.p) * 12 * this.d * dt : p.v * wind * dt); }
-      if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
-      if (p.y < -20) { p.y = H + Math.random() * 40; p.x = Math.random() * W; }  // a bubble gone at the top starts below again
+      // A bubble gone at the top starts below again; rain and snow gone at the bottom start above again. (Both rules
+      // on every kind sent each drop back and forth outside the canvas: the rain fell once, a second, and was gone)
+      if (this.kind === "bubbles") { if (p.y < -20) { p.y = H + Math.random() * 40; p.x = Math.random() * W; } }
+      else if (p.y - p.l > H) { p.y = -p.l - Math.random() * 40; p.x = Math.random() * W * 1.2; }
       if (p.x < -40) p.x += W + 80;
       const fade = Math.max(0, 1 - Math.max(0, p.y / H - .35) / .6);  // gone towards the bottom of the top area
       if (fade <= 0) continue;
@@ -84,10 +88,14 @@ class WeatherCanvas {
         const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
       } else {
         // a falling drop: a faint tail and a bright head
-        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
-        c.lineWidth = w; c.lineCap = "round";
-        c.globalAlpha = p.a * fade * .28; c.strokeStyle = "#cfe2ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
-        c.globalAlpha = p.a * fade * .62; c.strokeStyle = "#e6f0ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
+        // a faint dark edge under the light drop: it stays seen in front of a bright sky (the aurora fading in
+        // swallowed the rain - it was drawn, but light on light)
+        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.6 + p.z * .75) * this.d, mx = p.x + p.l * wind * .35, my = p.y - p.l * .35;
+        c.lineCap = "round";
+        c.lineWidth = w + 1.6 * this.d; c.globalAlpha = p.a * fade * .22; c.strokeStyle = "#0a0f24"; c.beginPath(); c.moveTo(mx, my); c.lineTo(p.x, p.y); c.stroke();
+        c.lineWidth = w;
+        c.globalAlpha = p.a * fade * .36; c.strokeStyle = "#d6e6ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(mx, my); c.stroke();
+        c.globalAlpha = Math.min(1, p.a * fade * .9); c.strokeStyle = "#f0f6ff"; c.beginPath(); c.moveTo(mx, my); c.lineTo(p.x, p.y); c.stroke();
       }
     }
     c.globalAlpha = 1;
@@ -606,6 +614,30 @@ class DashPilotCard extends HTMLElement {
       .map((s) => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
         where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }));
   }
+  // Finding a fault on the owner's phone (debug_weather: true in the dashboard): the weather's state to Home Assistant's
+  // log every 3 seconds for a minute after the card is shown - nothing is changed
+  _dbgWeather() {
+    let n = 0; const t0 = Date.now();
+    this._dbgT = setInterval(() => {
+      if (n > 20) { clearInterval(this._dbgT); this._dbgT = null; return; }
+      if (!this.isConnected) return;  // only the card on the screen
+      n++;
+      const w = this._wx, cv = this._box?.querySelector(".wxc"), r = cv?.getBoundingClientRect?.();
+      const info = { s: Math.round((Date.now() - t0) / 1000), path: location.pathname, conn: this.isConnected, cls: this._box?.className, wx: wxKind(this._weather()?.cond),
+        cv: !!cv, same: cv === this._wxEl, on: w?.on, seen: w?.seen, looks: w?.looks?.(), rect: r ? [Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null,
+        px: cv ? [cv.width, cv.height] : null, parts: w?.parts?.length, why: w?.why, frames: w?.n, drawn: w?.drawn,
+        cvs: cv ? getComputedStyle(cv).display + "/" + getComputedStyle(cv).visibility + "/" + getComputedStyle(cv.parentElement).opacity + "/" + getComputedStyle(cv.parentElement).height : null, hidden: document.hidden, busy: (DashPilotCard._busyUntil || 0) > Date.now(), ih: innerHeight };
+      this._h?.callService("system_log", "write", { message: "dash_pilot weather " + (this._c.area || this._c.mode) + " " + JSON.stringify(info), level: "warning", logger: "dash_pilot.debug." + (this._c.area || this._c.mode) + "." + Math.floor(n / 5) }).catch(() => {});
+    }, 3000);
+  }
+  // The rain, snow (or the deep sea's bubbles): drawn inside the page, just in front of the sky and the aurora and
+  // behind the cards - it was under the whole page, and the aurora fading in hid it after the first second
+  _wxHtml() {
+    const wx = wxKind(this._weather()?.cond);
+    if (!((wx && this._c.design !== "paper") || this._c.design === "dybhav")) return "";
+    const k = ["rain", "storm", "snow"].includes(wx) ? wx : this._c.design === "dybhav" ? "bubbles" : "";
+    return `<div class="wxfx${k === "bubbles" ? " bub" : ""}">${k ? `<canvas class="wxc" data-keep data-key="wxc-${k}" data-kind="${k}"></canvas>` : ""}</div>`;
+  }
   _weather() {
     const w = Object.values(this._h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     return w ? { t: num(w.attributes.temperature), cond: w.state, unit: w.attributes.temperature_unit || "°" } : null;
@@ -694,7 +726,7 @@ class DashPilotCard extends HTMLElement {
     const date = now.toLocaleDateString(h.locale?.language || "da", { weekday: "long", day: "numeric", month: "long" });
     const ws = Object.values(h.states).find((s) => s.entity_id.startsWith("weather.") && s.state !== "unavailable");
     const w = this._weather();
-    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}${!title && this._c.design === "sol" ? this._sunArc() : ""}
+    return `<div class="sky"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>${AURORA}${this._wxHtml()}${!title && this._c.design === "sol" ? this._sunArc() : ""}
       <div class="top"><div>${title ? `<div class="ptitle">${esc(title)}</div>` : `<div class="time">${time}${ampm ? `<small class="ap">${esc(ampm)}</small>` : ""}</div>`}<div class="date">${esc(date)}${this._c.design === "sol" && !title && w ? `<span class="dwx"><ha-icon icon="${WXI[w.cond] || "mdi:weather-partly-cloudy"}"></ha-icon>${w.t != null ? Math.round(w.t) + "° " : ""}${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}</span>` : ""}</div></div>
         <div class="wx">${w ? `<b>${w.t != null ? Math.round(w.t) + "°" : ""}</b>${esc(h.formatEntityState && ws ? h.formatEntityState(ws) : w.cond)}` : ""}
         ${!title && this._pipeFor(null) && this._c.design !== "sol" ? `<button class="mic" data-act="assist" data-id="${esc(this._pipeFor(null))}" aria-label="Assist"><ha-icon icon="mdi:microphone"></ha-icon></button>` : ""}</div></div>
@@ -1698,8 +1730,7 @@ class DashPilotCard extends HTMLElement {
     // the stylesheet is read ONCE for every Dash Pilot card (a shared sheet): a room opened no longer parses it again
     const shared = DashPilotCard._sheet();
     if (shared && !this.shadowRoot.adoptedStyleSheets.includes(shared)) this.shadowRoot.adoptedStyleSheets = [...this.shadowRoot.adoptedStyleSheets, shared];
-    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${(wx && this._c.design !== "paper") || this._c.design === "dybhav" ? (() => { const k = ["rain", "storm", "snow"].includes(wx) ? wx : this._c.design === "dybhav" ? "bubbles" : "";
-      return `<div class="wxfx${k === "bubbles" ? " bub" : ""}">${k ? `<canvas class="wxc" data-keep data-key="wxc-${k}" data-kind="${k}"></canvas>` : ""}</div>`; })() : ""}${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
+    tpl.innerHTML = `${mounted || shared ? "" : `<style>${STYLE}</style>`}<div class="dp d-${esc(this._c.design)} ${sky} ${wx ? "wx-" + wx : ""}">${this._idle && this._c.mode === "home" ? this._saver() : withCards}${this._festHtml()}</div>`;
     // Our own box is morphed, never "the last element": card-mod and themes add elements to the shadow root (#dobbelt)
     const holder = document.createElement("div"); holder.appendChild(tpl.content);
     const box = holder.querySelector(".dp"), style = holder.querySelector("style");
@@ -1710,6 +1741,7 @@ class DashPilotCard extends HTMLElement {
     const cv = this._box.querySelector(".wxc");
     if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
     else if (this._wx) requestAnimationFrame(() => this._wx?.go());  // drawn again (a room change): the weather goes on
+    if (this._c.debug_weather && !this._dbgT) this._dbgWeather();
     if (!this._idleT && !this._idle) this._idleArm();
   }
 
@@ -2083,7 +2115,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .nc[disabled]{cursor:default;opacity:.9}.nc ha-icon{color:var(--dp-accent,#7dffcf)}
 .d-paper .nc{background:#fff;border:2px solid #000}.d-paper .nc ha-icon{color:#000}
 /* the real weather on the sky */
-.wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.wxfx{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
 .wx-rain .wxfx,.wx-storm .wxfx,.wx-snow .wxfx,.wxfx.bub{height:min(100%,560px);contain:strict}
 .wxc{position:absolute;inset:0;width:100%;height:100%;display:block}
 .wx-storm .wxfx::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:flash 9s infinite}
@@ -2509,7 +2541,7 @@ class DashPilotStrategy {
     const design = designKey(config.design);
     const { rooms, fans, vacuums, machines, meals } = buildHome(hass);
     const da = lang(hass) === "da";
-    const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...(config.layout ? { layout: config.layout } : {}), ...extra });
+    const card = (extra) => ({ type: "custom:dash-pilot-card", design, ...(config.layout ? { layout: config.layout } : {}), ...(config.debug_weather ? { debug_weather: true } : {}), ...extra });
     applyLayout({ rooms }, config.layout);
     return {
       views: [

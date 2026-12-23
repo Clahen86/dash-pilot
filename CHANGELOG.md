@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.5 – 2026-12-23
+- Rain and snow no longer vanish after the first second: the deep sea's bubble rule (start again at the bottom) also caught every raindrop and snowflake and kept it outside the picture
+- The weather is drawn in front of the sky and the aurora and behind the cards, and the raindrops have a faint dark edge, so they're seen against a bright sky too
+
 ## 0.30.4 – 2026-12-23
 - The rain and snow keep going when the dashboard opens and after a room change: when the weather thinks it can't be seen, it looks again by itself every second instead of waiting for the phone to say so
 
