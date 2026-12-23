@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.6 – 2026-12-23
+- The raindrops are soft again, as they were before 0.30.5 - the rain keeps falling
+
 ## 0.30.5 – 2026-12-23
 - Rain and snow no longer vanish after the first second: the deep sea's bubble rule (start again at the bottom) also caught every raindrop and snowflake and kept it outside the picture
 - The weather is drawn in front of the sky and the aurora and behind the cards, and the raindrops have a faint dark edge, so they're seen against a bright sky too

@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.5";
+const VERSION = "0.30.6";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -88,14 +88,10 @@ class WeatherCanvas {
         const sp = this.sprites[p.z < .5 ? 0 : p.z < .8 ? 1 : 2]; c.globalAlpha = p.a * fade; c.drawImage(sp, p.x, p.y, sp.width * this.d / 2, sp.height * this.d / 2);
       } else {
         // a falling drop: a faint tail and a bright head
-        // a faint dark edge under the light drop: it stays seen in front of a bright sky (the aurora fading in
-        // swallowed the rain - it was drawn, but light on light)
-        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.6 + p.z * .75) * this.d, mx = p.x + p.l * wind * .35, my = p.y - p.l * .35;
-        c.lineCap = "round";
-        c.lineWidth = w + 1.6 * this.d; c.globalAlpha = p.a * fade * .22; c.strokeStyle = "#0a0f24"; c.beginPath(); c.moveTo(mx, my); c.lineTo(p.x, p.y); c.stroke();
-        c.lineWidth = w;
-        c.globalAlpha = p.a * fade * .36; c.strokeStyle = "#d6e6ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(mx, my); c.stroke();
-        c.globalAlpha = Math.min(1, p.a * fade * .9); c.strokeStyle = "#f0f6ff"; c.beginPath(); c.moveTo(mx, my); c.lineTo(p.x, p.y); c.stroke();
+        const tx = p.x + p.l * wind, ty = p.y - p.l, w = (.5 + p.z * .6) * this.d;
+        c.lineWidth = w; c.lineCap = "round";
+        c.globalAlpha = p.a * fade * .28; c.strokeStyle = "#cfe2ff"; c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.stroke();
+        c.globalAlpha = p.a * fade * .62; c.strokeStyle = "#e6f0ff"; c.beginPath(); c.moveTo(p.x + p.l * wind * .35, p.y - p.l * .35); c.lineTo(p.x, p.y); c.stroke();
       }
     }
     c.globalAlpha = 1;
