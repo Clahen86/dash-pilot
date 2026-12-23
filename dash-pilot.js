@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.2";
+const VERSION = "0.30.3";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -43,10 +43,18 @@ class WeatherCanvas {
     this.parts = depths.flatMap(([z, v, n]) => Array.from({ length: Math.round(n * per) + 2 }, () => ({ z, v: v * (.8 + Math.random() * .4) * d, x: Math.random() * W, y: Math.random() * H,
       l: (this.kind === "snow" || this.kind === "bubbles" ? 0 : (6 + z * 30) * (.7 + Math.random() * .6)) * d, a: (.35 + Math.random() * .5) * (.45 + z * .55), p: Math.random() * 6.28 })));
   }
-  go() { if (this.on || !this.seen || document.hidden || !this.cv.isConnected) return; this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t)); }
+  // Home Assistant moves a view's card out and back in when you change room - so quickly that the observer may not
+  // say it is seen again: the canvas then looks for itself, so the rain never stops after a room change
+  looks() { const r = this.cv.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; }
+  go() {
+    if (this.on || document.hidden || !this.cv.isConnected) return;
+    if (!this.seen && this.looks()) this.seen = true;
+    if (!this.seen) return;
+    this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t));
+  }
   stop() { this.on = false; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
   frame(t) {
-    if (!this.cv.isConnected) { this.on = false; return; }  // put away (another page): starts again when it comes back
+    if (!this.cv.isConnected) { this.on = false; setTimeout(() => this.go(), 400); return; }  // put away: looks again when it is back
     if (!this.seen || document.hidden) { this.on = false; return; }
     requestAnimationFrame((n) => this.frame(n));
     if (this.last && t - this.last < 32) return;  // about 30 a second
@@ -422,7 +430,7 @@ const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "m
 
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
-  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); this._wx?.go(); }
+  connectedCallback() { DashPilotCard._all.add(this); DashPilotCard._watchScroll(); requestAnimationFrame(() => this._wx?.go()); setTimeout(() => this._wx?.go(), 600); }
   // A sensor changing (a temperature every few seconds somewhere in the house) draws the page again - never in the
   // middle of a scroll or a swipe (it made scrolling stutter), and at most about once a second. What the user taps is
   // drawn at once (those call _render directly).
@@ -1696,6 +1704,7 @@ class DashPilotCard extends HTMLElement {
     this._aurSync();
     const cv = this._box.querySelector(".wxc");
     if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
+    else if (this._wx) requestAnimationFrame(() => this._wx?.go());  // drawn again (a room change): the weather goes on
     if (!this._idleT && !this._idle) this._idleArm();
   }
 
