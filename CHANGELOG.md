@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.29.5 – 2026-12-23
+- The aurora looks exactly as it was made again, soft glow and colour included - it still pauses while you scroll and when it can't be seen
+
 ## 0.29.4 – 2026-12-23
 - The aurora moves like it did at first again: its waves keep changing shape. It pauses while you scroll and whenever it can't be seen, and has no blur filter on top, so it stays smooth
 

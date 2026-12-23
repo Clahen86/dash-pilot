@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.29.4";
+const VERSION = "0.29.5";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -141,11 +141,11 @@ const AURORA = (() => {
     const f = i / (n - 1), col = cols[Math.min(cols.length - 1, Math.floor(f * cols.length))];
     return `<use href="#${id}" transform="translate(0,${-i * step})" stroke="${col}" stroke-width="${i ? 16 : 6}" stroke-opacity="${(i ? 0.5 * Math.pow(1 - f, 1.3) : 0.95).toFixed(3)}"/>`;
   }).join("");
-  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.4 + ((i * 29) % 7) / 16).toFixed(2)}"/>`; }).join("");
+  const rays = Array.from({ length: 130 }, (_, i) => { const x = i * 3.1 + ((i * 37) % 3), w = 0.6 + ((i * 13) % 4) * 0.5; return `<rect x="${x}" y="0" width="${w}" height="300" fill="#fff" opacity="${(0.35 + ((i * 29) % 7) / 10).toFixed(2)}"/>`; }).join("");
   return `<svg class="aur" data-keep data-key="aur2" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true"><defs>
     ${wave("aw1", "M-20 230 C 60 190, 140 250, 220 205 S 360 160, 430 200", "M-20 215 C 70 240, 150 185, 230 225 S 350 190, 430 170", "M-20 240 C 50 210, 160 200, 240 240 S 360 210, 430 225", 26)}
     ${wave("aw2", "M-20 160 C 90 120, 170 175, 260 130 S 380 110, 430 140", "M-20 140 C 80 170, 190 120, 270 155 S 370 140, 430 115", "M-20 150 C 100 135, 160 110, 250 140 S 390 160, 430 130", 34)}
-    <mask id="arays"><rect width="400" height="300" fill="#8c8c8c"/>${rays}</mask>
+    <mask id="arays"><rect width="400" height="300" fill="#555"/>${rays}</mask>
     <linearGradient id="afade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff"/></linearGradient>
     <mask id="afadem"><rect width="400" height="300" fill="url(#afade)"/></mask></defs>
     <g mask="url(#afadem)"><g mask="url(#arays)">
@@ -2051,8 +2051,11 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 @media (prefers-reduced-motion:reduce){.wxfx,.wxfx::after{animation:none!important}}
 /* Nordlys: the aurora (AURORA) - soft wavy curtains behind the text, stronger at night, stars behind it */
 .aur{display:none}
+/* the aurora exactly as it was made (soft blur, a little more colour) - affordable now that it stands still while the
+   page is scrolled or out of sight (a still picture isn't redrawn) */
 .d-nordlys .aur{display:block;position:absolute;left:-40px;width:calc(100% + 80px);top:-20px;height:400px;pointer-events:none;z-index:-1;
-  opacity:.75;-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
+  filter:blur(3px) saturate(1.15);opacity:.75;-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
+@container (min-width:900px){.d-nordlys .aur{filter:blur(7px) saturate(1.15)}}  /* stretched wide: softer, so the rays never look like a grid */
 .d-nordlys .aur .cur2{opacity:.7}
 .dp.scrolling .sky i{animation-play-state:paused}
 .d-nordlys .sky{z-index:-2}.d-nordlys .wrap{isolation:isolate}
