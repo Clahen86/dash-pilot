@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.28.4 – 2026-12-23
+- Smoother when scrolling back up to the top: rain and snow now only fill the top of the page, in much smaller layers
+
 ## 0.28.3 – 2026-12-23
 - No more stutter while scrolling: when a sensor changes, the page waits until you've stopped scrolling and is redrawn at most about once a second - what you tap still happens at once
 - Rooms open faster: the look of Dash Pilot is read once and shared by every room, instead of again for each room you open

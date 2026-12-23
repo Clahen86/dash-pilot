@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.28.3";
+const VERSION = "0.28.4";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1992,8 +1992,10 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .d-paper .nc{background:#fff;border:2px solid #000}.d-paper .nc ha-icon{color:#000}
 /* the real weather on the sky */
 .wxfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.wx-rain .wxfx,.wx-storm .wxfx{height:min(100%,1100px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 30%,transparent 85%);mask-image:linear-gradient(#000 0,#000 30%,transparent 85%)}
-.rl{position:absolute;left:-25%;right:-25%;top:-600px;height:calc(100% + 600px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
+/* the weather layers are kept small (only the top of the page, a little wider than the screen): big moving layers
+   were made ready all at once when scrolling back up to the top, and it stuttered there */
+.wx-rain .wxfx,.wx-storm .wxfx{height:min(100%,560px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 35%,transparent 92%);mask-image:linear-gradient(#000 0,#000 35%,transparent 92%)}
+.rl{position:absolute;left:-20%;right:-20%;top:-460px;height:calc(100% + 460px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
 .rl.r1{background-size:220px 220px;opacity:.5;animation:rainf 1.6s linear infinite}
 .rl.r2{background-size:300px 300px;opacity:.65;animation:rainm 1.05s linear infinite}
 .rl.r3{background-size:460px 460px;opacity:.45;animation:rainn .72s linear infinite}
@@ -2001,8 +2003,8 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 @keyframes rainm{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,300px,0)}}
 @keyframes rainn{from{transform:rotate(9deg) translate3d(0,0,0)}to{transform:rotate(9deg) translate3d(0,460px,0)}}
 .wx-storm .rl.r2{animation-duration:.8s}.wx-storm .rl.r3{animation-duration:.55s;opacity:.7}
-.wx-snow .wxfx{height:min(100%,1100px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 35%,transparent 88%);mask-image:linear-gradient(#000 0,#000 35%,transparent 88%)}
-.sl{position:absolute;left:-10%;right:-10%;top:-600px;height:calc(100% + 600px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
+.wx-snow .wxfx{height:min(100%,560px);contain:strict;-webkit-mask-image:linear-gradient(#000 0,#000 35%,transparent 88%);mask-image:linear-gradient(#000 0,#000 35%,transparent 88%)}
+.sl{position:absolute;left:-6%;right:-6%;top:-480px;height:calc(100% + 480px);background-repeat:repeat;will-change:transform;backface-visibility:hidden}
 .sl.s1{background-size:170px 170px;opacity:.5;animation:snowf 22s linear infinite}
 .sl.s2{background-size:300px 300px;opacity:.8;animation:snowm 14s linear infinite}
 .sl.s3{background-size:480px 480px;opacity:.75;filter:blur(1px);animation:snown 9s linear infinite}
