@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.1";
+const VERSION = "0.30.2";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1091,7 +1091,7 @@ class DashPilotCard extends HTMLElement {
     const a = s.attributes || {}, dk = lang(this._h) === "da", modes = a.supported_color_modes || [], on = s.state === "on";
     const bri = on ? Math.max(1, Math.round((num(a.brightness) ?? 255) / 2.55)) : 0;
     const col = modes.some((m) => ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(m)), ct = modes.includes("color_temp"), dim = modes.some((m) => m !== "onoff");
-    const fx = (a.effect_list || []).filter((e) => !["off", "none", "solid", "static"].includes(String(e).toLowerCase())).slice(0, 30);
+    const fx = (a.effect_list || []).filter((e) => !["off", "none", "solid", "static", "blink", "breathe", "okay", "channel_change", "finish_effect", "stop_effect"].includes(String(e).toLowerCase())).slice(0, 30);  // not Zigbee's identify blinks
     const SW = [[255, 147, 41], [255, 197, 143], [255, 255, 255], [255, 60, 40], [255, 0, 120], [140, 60, 255], [40, 120, 255], [40, 220, 120]];
     return `<div class="lsheet"><div class="sh"><b>${esc(this._short(a.friendly_name || l, r.name))}</b><button data-act="lampx">${dk ? "Luk" : "Close"}</button></div>
       ${dim ? `<div class="slider"><i style="width:${bri}%"></i><span>${on ? bri + " %" : (dk ? "Slukket" : "Off")}</span><b></b><input type="range" min="1" max="100" value="${bri || 50}" data-act="lbri" data-id="${esc(l)}"></div>` : ""}
