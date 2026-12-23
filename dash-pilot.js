@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.30.3";
+const VERSION = "0.30.4";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -46,16 +46,21 @@ class WeatherCanvas {
   // Home Assistant moves a view's card out and back in when you change room - so quickly that the observer may not
   // say it is seen again: the canvas then looks for itself, so the rain never stops after a room change
   looks() { const r = this.cv.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight; }
+  later() { clearTimeout(this.lt); if (this.cv.isConnected) this.lt = setTimeout(() => this.go(), 1000); }
   go() {
-    if (this.on || document.hidden || !this.cv.isConnected) return;
+    if (this.on || !this.cv.isConnected) return;
+    if (document.hidden) { this.later(); return; }
     if (!this.seen && this.looks()) this.seen = true;
-    if (!this.seen) return;
+    if (!this.seen) { this.later(); return; }
     this.on = true; this.last = 0; requestAnimationFrame((t) => this.frame(t));
   }
-  stop() { this.on = false; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
+  stop() { this.on = false; clearTimeout(this.lt); this.cv = { isConnected: false }; this.io.disconnect(); document.removeEventListener("visibilitychange", this.vis); }
   frame(t) {
     if (!this.cv.isConnected) { this.on = false; setTimeout(() => this.go(), 400); return; }  // put away: looks again when it is back
-    if (!this.seen || document.hidden) { this.on = false; return; }
+    // Not seen (scrolled away, another app): it rests - and looks again every second for itself, since the phone's
+    // "seen again" doesn't always come after Home Assistant has moved the card (the rain flashed and was gone)
+    if (document.hidden || (!this.seen && !this.looks())) { this.on = false; this.later(); return; }
+    this.seen = true;
     requestAnimationFrame((n) => this.frame(n));
     if (this.last && t - this.last < 32) return;  // about 30 a second
     const dt = Math.min(.05, (t - (this.last || t)) / 1000); this.last = t;

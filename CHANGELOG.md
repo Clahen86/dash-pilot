@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.30.4 – 2026-12-23
+- The rain and snow keep going when the dashboard opens and after a room change: when the weather thinks it can't be seen, it looks again by itself every second instead of waiting for the phone to say so
+
 ## 0.30.3 – 2026-12-23
 - The rain and snow no longer stop after a room change: Home Assistant moves the card out and back in so quickly that it wasn't told it was seen again - the weather now looks for itself and goes on
 
