@@ -46,7 +46,7 @@ On a tablet on the wall, after two quiet minutes the home page turns into a calm
 - **People** with their photo or initial, home or away – choose who shows up.
 - **Floors** as tabs, with how many rooms have the lights on.
 - **Room pages**: brightness and colour temperature, moods, every lamp, heating with a target ring, blinds and curtains drawn as what they are (curtain, roller blind, venetian, vertical blinds, shutter), TV and music, machines and robot vacuums – "Vacuum the kitchen" when your robot knows the room.
-- **Pages that only appear when they make sense**: Energy, Light, Heating, Machines, Food and School.
+- **Pages that only appear when they make sense**: Energy, Light, Heating, Machines, Food, School and Music.
 - **Voice**: tap the microphone and talk to Assist. Dash Pilot tells Assist which room you are in, so "turn off the light" means this room.
 - **Move things like on a phone**: hold a finger on a room or on anything in a room, everything wiggles, drag it where you want it and let go. The eye hides it.
 - **Edit mode** on the dashboard itself (admins only): drag rooms into order, hide rooms, give them a colour, icon or name, choose the people and pick the design. Saved in the dashboard, so the whole family sees the same.
@@ -61,6 +61,7 @@ Dash Pilot works on plain Home Assistant. When one of these is installed, it add
 - **Glow Pilot** – moods that fit each room on the Light page and the room pages
 - **Appliance Watch** – when the washer, dryer and dishwasher are done
 - **Madplan** – tonight's dinner on the home page and the week's plan on the Food page
+- **Music Assistant** – what plays in each room on its tile, a player in Music Assistant's style, and moving the music to another room with one tap (speakers without Music Assistant get the player too)
 - **Aula** – the children's school day on the home page and their timetable, weekly plan and messages on the School page (choose the children, or turn it off, in edit mode)
 
 ![Energy](images/energy.png)

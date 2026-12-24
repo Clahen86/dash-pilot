@@ -6,6 +6,14 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.34.0 – 2026-12-24
+- Music: the room tiles show what plays there, in the colour of its cover, with a pause button
+- The room page has a player in Music Assistant's style: the cover's colour, time line, shuffle, previous, pause, next, repeat, volume, "Also play in" and what comes next
+- The home page shows the music last started, small, with pause and next
+- New Music page: every room with a speaker, and tap one that plays to move it, play it in more rooms or the whole house. Your favourite playlists and radio stations from Music Assistant start with one tap
+- With Music Assistant, a quiet room's tile gets a button to bring the music there. When music plays in more than one room, you pick which
+- Turn music off in edit mode if you don't want it
+
 ## 0.33.0 – 2026-12-24
 - School (Aula): with the Aula integration, the home page shows each child's school day (meets – off) with a dot for at school, done or sick, and "Tomorrow" in the evening. A new message in Aula shows on it too
 - Tap it for the new School page: each child's lessons with teacher and room (a substitute stands out), the next school days, the weekly plan, birthdays and the latest Aula message

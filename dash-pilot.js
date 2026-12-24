@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.33.0";
+const VERSION = "0.34.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -794,10 +794,13 @@ class DashPilotCard extends HTMLElement {
       // a machine running in the room says so on its tile
       const run = r.machines.map((m) => this._st(m)).find((x) => x?.state === "running");
       if (run) { const ft = run.attributes.finish_time ? new Date(run.attributes.finish_time) : null; const left = ft && !isNaN(ft) ? Math.max(0, Math.round((ft - Date.now()) / 60000)) : null; sub = `${run.attributes.name || ""}${left != null ? ` · ${left} ${t.min}` : ""}`; }
-      const busy = n.on * 2 + (n.occ ? 2 : 0) + (run ? 2 : 0) + (n.mood ? 1 : 0), size = busy >= 4 ? "l" : busy >= 2 ? "m" : "s";
-      return `<button class="r ${n.on ? "on" : ""} sz-${size} ${r.hidden ? "gone" : ""}" style="--c:${n.glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}" data-hb="${esc(r.id)}">${
+      const mu = this._tileMusic(r);
+      if (mu?.sub && !run) sub = mu.sub;
+      const busy = n.on * 2 + (n.occ ? 2 : 0) + (run ? 2 : 0) + (n.mood ? 1 : 0) + (mu?.sub ? 2 : 0), size = busy >= 4 ? "l" : busy >= 2 ? "m" : "s";
+      const glow = mu?.glow && !n.on ? mu.glow : n.glow;
+      return `<button class="r ${n.on || mu?.sub ? "on" : ""} ${mu?.btn ? "hasm" : ""} sz-${size} ${r.hidden ? "gone" : ""}" style="--c:${glow};--rc:${n.color}" data-act="room" data-id="${esc(r.id)}" data-hb="${esc(r.id)}">${
         this._canArrange() ? `<span class="beye" data-act="hhide" data-id="${esc(r.id)}"><ha-icon icon="${r.hidden ? "mdi:eye-off-outline" : "mdi:eye-outline"}"></ha-icon></span>` : ""}
-        <div class="hd"><ha-icon icon="${esc(r.icon)}"></ha-icon><span class="tflags">${this._roomFlags(r, true)}</span><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
+        <div class="hd"><span class="hdl"><ha-icon icon="${esc(r.icon)}"></ha-icon>${mu?.btn || ""}</span><span class="tflags">${this._roomFlags(r, true)}</span><span class="t">${n.t != null ? fmt(h, n.t) : ""}</span></div>
         <div><div class="n">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></button>`;
     };
     const canEdit = h.user?.is_admin && this._dashPath();
@@ -805,6 +808,7 @@ class DashPilotCard extends HTMLElement {
     return `<div class="wrap home ${arr ? "arranging" : ""}"><div class="hl">${this._header()}
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._nowChips()}</div>
+      <div class="slot">${this._nowPlayingLine()}</div>
       <div class="slot">${["day", "evening"].includes(this._period()) ? this._mealLine() : ""}</div>
       <div class="slot">${this._agendaHtml()}</div>
       <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
@@ -812,7 +816,7 @@ class DashPilotCard extends HTMLElement {
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
       ${this._discoverLink()}
-    </div>${arr ? this._arrDone() : ""}${this._wasteSheet()}</div>`;
+    </div>${arr ? this._arrDone() : ""}${this._wasteSheet()}${this._getSheet()}</div>`;
   }
   _arrDone() { return `<button class="arrdone" data-act="arrdone">${da(this._h) ? "Færdig" : "Done"}</button>`; }
   // ---- Opdag ----
@@ -892,6 +896,7 @@ class DashPilotCard extends HTMLElement {
       <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Horisont", "Horizon"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
+      ${this._home.rooms.some((r) => r.media.length) ? `<div class="sec"><span>${dk ? "Musik" : "Music"}</span></div><div class="chips ppick"><button class="${d.music?.off ? "" : "on"}" data-act="emusic">${d.music?.off ? (dk ? "Musik er slået fra" : "Music is off") : (dk ? "Vis musik" : "Show music")}</button></div>` : ""}
       ${(() => { const a = this._aula(); if (!a) return ""; const sc = d.school || {}, hid = sc.hide || [];
         return `<div class="sec"><span>${dk ? "Skole (Aula)" : "School (Aula)"}</span></div>
         <div class="chips ppick"><button class="${sc.off ? "" : "on"}" data-act="eschool">${sc.off ? (dk ? "Aula er slået fra" : "Aula is off") : (dk ? "Vis Aula" : "Show Aula")}</button>
@@ -905,7 +910,7 @@ class DashPilotCard extends HTMLElement {
   _startEdit() {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
-      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})) };
+      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})) };
     this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
     this._designAtEdit = this._c.design;
@@ -915,7 +920,7 @@ class DashPilotCard extends HTMLElement {
     const path = this._dashPath();
     const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
     const school = d.school && (d.school.off || (d.school.hide || []).length) ? { ...(d.school.off ? { off: true } : {}), ...((d.school.hide || []).length ? { hide: d.school.hide } : {}) } : null;
-    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}) };
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
       if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
@@ -1028,6 +1033,164 @@ class DashPilotCard extends HTMLElement {
     return Object.keys(h.states).filter((id) => id.startsWith("calendar.") && !NOT.test(`${id} ${h.states[id].attributes.friendly_name || ""}`)
       && !/workday|holiday|affalddk|waste_collection|dantherm|aula/.test(h.entities?.[id]?.platform || "") && !AULA_CAL.test(h.states[id].attributes.friendly_name || ""));
   }
+  // ---- Musik: the speakers in the rooms, in Music Assistant's style; moving music needs Music Assistant ----
+  _musicOn() { return !this._c.layout?.music?.off; }
+  _isMA(id) { return this._h.entities?.[id]?.platform === "music_assistant"; }
+  _hasMA() { return Object.values(this._h.entities || {}).some((e) => e.platform === "music_assistant"); }
+  // the room's speaker: Music Assistant's own player first (it wraps the others), never a TV
+  _speaker(r) {
+    if (!this._musicOn()) return null;
+    const TV = /\btv\b|_tv|tv_|television|fjernsyn|aquos|hisense|bravia|fire.?tv|apple.?tv|tv.?stick|chromecast.?with/i;
+    const ok = r.media.filter((id) => { const s = this._st(id); return s && s.state !== "unavailable" && s.attributes.device_class !== "tv"
+      && (s.attributes.device_class === "speaker" || this._isMA(id) || !TV.test(`${id} ${s.attributes.friendly_name || ""}`)); });
+    return ok.find((id) => this._isMA(id)) || ok.find((id) => this._st(id).attributes.device_class === "speaker") || ok[0] || null;
+  }
+  _speakers() { return this._home.rooms.map((r) => ({ r, id: this._speaker(r) })).filter((x) => x.id); }
+  _playingNow() {
+    const at = (id) => new Date(this._st(id)?.attributes?.media_position_updated_at || this._st(id)?.last_changed || 0).getTime();
+    return this._speakers().filter((x) => this._st(x.id)?.state === "playing").sort((a, b) => at(b.id) - at(a.id));
+  }
+  // the cover's own colour (the background takes it, as in Music Assistant) - worked out once per cover
+  _coverColor(url) {
+    if (!url) return null;
+    const c = (DashPilotCard._cc = DashPilotCard._cc || {});
+    if (url in c) return c[url];
+    c[url] = null;
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cv = document.createElement("canvas"); cv.width = cv.height = 16; const g = cv.getContext("2d"); g.drawImage(img, 0, 0, 16, 16);
+        const d = g.getImageData(0, 0, 16, 16).data; let r = 0, gg = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); const w = 1 + (mx - mn) / 32; r += d[i] * w; gg += d[i + 1] * w; b += d[i + 2] * w; n += w; }
+        c[url] = `rgb(${Math.round(r / n)},${Math.round(gg / n)},${Math.round(b / n)})`;
+        DashPilotCard._all.forEach((x) => { x._sig = null; x._render(); });
+      } catch (e) { c[url] = null; }
+    };
+    img.src = url;
+    return null;
+  }
+  _pos(a, playing) {
+    const p = num(a.media_position), d = num(a.media_duration); if (p == null || !d) return null;
+    const live = playing && a.media_position_updated_at ? (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000 : 0;
+    return { p: Math.min(d, p + live), d };
+  }
+  _mmss(s) { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+  _tickSeek() {
+    const root = this.shadowRoot; if (!root) return;
+    root.querySelectorAll("[data-seekof]").forEach((el) => {
+      const s = this._st(el.dataset.seekof); if (!s || s.state !== "playing") return;
+      const q = this._pos(s.attributes, true); if (!q) return;
+      if (el.tagName === "INPUT" && !el.matches(":active")) el.value = Math.round(q.p);
+      if (el.tagName !== "INPUT") el.style.width = `${(q.p / q.d) * 100}%`;
+      const t = root.querySelector(`[data-tof="${el.dataset.seekof}"]`); if (t) t.textContent = this._mmss(q.p);
+      const l = root.querySelector(`[data-lof="${el.dataset.seekof}"]`); if (l) l.textContent = "−" + this._mmss(q.d - q.p);
+    });
+  }
+  _seekTimer() { if (!this._st0) this._st0 = setInterval(() => { if (this.isConnected) this._tickSeek(); }, 1000); }
+  // what comes next in Music Assistant's queue (its own action, with an answer)
+  _loadQueue(id) {
+    if (!this._isMA(id) || !this._h.callWS) return;
+    const q = (this._mq = this._mq || {}), now = Date.now();
+    if (q[id] && now - q[id].t < 20000) return;
+    q[id] = { t: now, items: q[id]?.items || [] };
+    this._h.callWS({ type: "call_service", domain: "music_assistant", service: "get_queue", service_data: { entity_id: id }, return_response: true })
+      .then((r) => { const x = r?.response?.[id] || {}; const nx = x.next_item ? [x.next_item] : []; q[id] = { t: now, items: nx.map((it) => ({ name: it.media_item?.name || it.name || "", artist: (it.media_item?.artists || []).map((a) => a.name).join(", "), image: it.media_item?.image || it.image || "" })) }; this._sig = null; this._render(); })
+      .catch(() => {});
+  }
+  // the favourite playlists and radio stations from Music Assistant's library
+  _loadFavs() {
+    if (!this._hasMA() || !this._h.callWS || this._favT && Date.now() - this._favT < 10 * 60000) return;
+    this._favT = Date.now();
+    this._h.callWS({ type: "config_entries/get", domain: "music_assistant" }).then((es) => {
+      const entry = (es || [])[0]?.entry_id; if (!entry) return;
+      const get = (t) => this._h.callWS({ type: "call_service", domain: "music_assistant", service: "get_library", service_data: { config_entry_id: entry, media_type: t, favorite: true, limit: 12 }, return_response: true })
+        .then((r) => (r?.response?.items || []).map((it) => ({ name: it.name, uri: it.uri, type: t, image: it.image || "" }))).catch(() => []);
+      return Promise.all([get("playlist"), get("radio")]).then(([p, r]) => { this._favs = [...p, ...r].slice(0, 12); this._sig = null; this._render(); });
+    }).catch(() => {});
+  }
+  _transfer(target, source) {
+    this._call("music_assistant", "transfer_queue", { entity_id: target, source_player: source, auto_play: true });
+    this._getFor = null; this._sig = null; this._render();
+  }
+  // a room tile: what plays there and a pause button - or, when it plays elsewhere, "Get" to bring it here
+  _tileMusic(r) {
+    const id = this._speaker(r); if (!id) return null;
+    const s = this._st(id), a = s.attributes, dk = da(this._h);
+    if (["playing", "paused"].includes(s.state) && a.media_title) {
+      return { sub: `♪ ${a.media_title}`, glow: this._coverColor(a.entity_picture),
+        btn: `<span class="mpp" data-act="media" data-id="${esc(id)}" data-s="media_play_pause"><ha-icon icon="${s.state === "playing" ? "mdi:pause" : "mdi:play"}"></ha-icon></span>` };
+    }
+    if (!this._isMA(id)) return null;
+    const src = this._playingNow().filter((x) => x.id !== id);
+    return src.length ? { btn: `<span class="mget" data-act="mget" data-id="${esc(r.id)}" title="${dk ? "Hent musikken hertil" : "Bring the music here"}" aria-label="${dk ? "Hent musikken hertil" : "Bring the music here"}"><ha-icon icon="mdi:music-note-plus"></ha-icon></span>` } : null;
+  }
+  _getSheet() {
+    if (!this._getFor) return "";
+    const dk = da(this._h), r = this._home.rooms.find((x) => x.id === this._getFor), to = r && this._speaker(r); if (!to) return "";
+    const src = this._playingNow().filter((x) => x.id !== to);
+    const off = this._box ? Math.max(0, -this._box.getBoundingClientRect().top) : 0;
+    return `<div class="sheet wsheet" data-act="mgetclose" style="top:${Math.round(off)}px"><div class="wbox"><div class="sh"><b>${dk ? `Hent musik til ${esc(r.name)}` : `Bring music to ${esc(r.name)}`}</b><button data-act="mgetclose">${dk ? "Luk" : "Close"}</button></div>
+      ${src.map((x) => { const a = this._st(x.id).attributes, col = this._coverColor(a.entity_picture) || "#7a5cff";
+        return `<button class="mopt" style="--mc:${col}" data-act="mmove" data-id="${esc(to)}" data-s="${esc(x.id)}"><i style="${a.entity_picture ? `background-image:url('${esc(a.entity_picture)}')` : ""}"></i><span><b>${esc(a.media_title || "")}</b><small>${esc([a.media_artist, (dk ? "spiller i " : "playing in ") + x.r.name].filter(Boolean).join(" · "))}</small></span></button>`; }).join("")}</div></div>`;
+  }
+  // the room's player, in Music Assistant's style: the cover's colour, time line, shuffle … repeat, volume, group, next
+  _playerBlock(r, id) {
+    const h = this._h, dk = da(h), s = this._st(id), a = s.attributes, playing = s.state === "playing", ma = this._isMA(id);
+    const col = this._coverColor(a.entity_picture), q = this._pos(a, playing), f = a.supported_features || 0;
+    this._seekTimer(); this._loadQueue(id);
+    const others = this._playingNow().filter((x) => x.id !== id);
+    const quiet = !["playing", "paused"].includes(s.state) || !a.media_title;
+    const btn = (act, icon, extra = "", cls = "") => `<button class="${cls}" data-act="${act}" data-id="${esc(id)}" ${extra}><ha-icon icon="${icon}"></ha-icon></button>`;
+    const group = (f & 524288) ? this._speakers().filter((x) => x.id !== id) : [];
+    const members = a.group_members || [];
+    const next = ma ? (this._mq?.[id]?.items || []) : [];
+    return `<div class="card mpl ${quiet ? "quiet" : ""}" style="${col ? `--mc:${col}` : ""}">
+      ${quiet ? `<h3>${dk ? "Musik" : "Music"}<em>${esc(a.friendly_name || "")}</em></h3>
+        ${others.length && ma ? `<div class="mhere">${others.map((x) => `<button class="mopt" data-act="mmove" data-id="${esc(id)}" data-s="${esc(x.id)}"><i style="${this._st(x.id).attributes.entity_picture ? `background-image:url('${esc(this._st(x.id).attributes.entity_picture)}')` : ""}"></i><span><b>${dk ? "Flyt hertil" : "Move here"}: ${esc(this._st(x.id).attributes.media_title || "")}</b><small>${esc((dk ? "spiller i " : "playing in ") + x.r.name)}</small></span></button>`).join("")}</div>`
+          : `<div class="mdesc">${dk ? "Der spilles ikke her lige nu." : "Nothing is playing here right now."}</div>`}` : `
+      <div class="mcov" style="${a.entity_picture ? `background-image:url('${esc(a.entity_picture)}')` : ""}"></div>
+      <div class="mtt"><div><b>${esc(a.media_title)}</b><span>${esc([a.media_artist, a.media_album_name].filter(Boolean).join(" · "))}</span></div></div>
+      ${q ? `<input class="mseek" type="range" min="0" max="${Math.round(q.d)}" value="${Math.round(q.p)}" data-act="seek" data-id="${esc(id)}" data-seekof="${esc(id)}">
+        <div class="mtm"><span data-tof="${esc(id)}">${this._mmss(q.p)}</span><span data-lof="${esc(id)}">−${this._mmss(q.d - q.p)}</span></div>` : ""}
+      <div class="mctl">${(f & 32768) ? btn("mshuf", "mdi:shuffle-variant", `data-s="${a.shuffle ? "0" : "1"}"`, a.shuffle ? "on" : "") : "<span></span>"}
+        ${btn("media", "mdi:skip-previous", 'data-s="media_previous_track"')}${btn("media", playing ? "mdi:pause" : "mdi:play", 'data-s="media_play_pause"', "pp")}${btn("media", "mdi:skip-next", 'data-s="media_next_track"')}
+        ${(f & 262144) ? btn("mrep", a.repeat === "one" ? "mdi:repeat-once" : "mdi:repeat", `data-s="${a.repeat === "off" || !a.repeat ? "all" : a.repeat === "all" ? "one" : "off"}"`, a.repeat && a.repeat !== "off" ? "on" : "") : "<span></span>"}</div>
+      ${(f & 4) && num(a.volume_level) != null ? `<div class="vol"><ha-icon icon="mdi:volume-low"></ha-icon><input type="range" min="0" max="100" value="${Math.round(num(a.volume_level) * 100)}" data-act="vol" data-id="${esc(id)}"><ha-icon icon="mdi:volume-high"></ha-icon></div>` : ""}
+      ${group.length ? `<div class="mgrp"><small>${dk ? "Spil også i" : "Also play in"}</small><div class="chips">${group.map((x) => `<button class="${members.includes(x.id) ? "on" : ""}" data-act="mjoin" data-id="${esc(id)}" data-s="${esc(x.id)}">${esc(x.r.name)}</button>`).join("")}</div></div>` : ""}
+      ${next.length ? `<div class="mnext"><small>${dk ? "Næste" : "Next"}</small>${next.map((n) => `<div class="mq"><i style="${n.image ? `background-image:url('${esc(n.image)}')` : ""}"></i><span><b>${esc(n.name)}</b><small>${esc(n.artist)}</small></span></div>`).join("")}</div>` : ""}`}
+    </div>`;
+  }
+  // the home page: the music last started, small - a tap opens Music
+  _nowPlayingLine() {
+    const p = this._playingNow()[0]; if (!p) return "";
+    const a = this._st(p.id).attributes, col = this._coverColor(a.entity_picture), dk = da(this._h);
+    return `<div class="mline" style="${col ? `--mc:${col}` : ""}"><button class="mgo" data-act="go" data-path="musik"><i style="${a.entity_picture ? `background-image:url('${esc(a.entity_picture)}')` : ""}"></i>
+      <span><small>${dk ? "Spiller i" : "Playing in"} ${esc(p.r.name)}</small><b>${esc(a.media_title || "")}</b><em>${esc(a.media_artist || "")}</em></span></button>
+      <button class="pp" data-act="media" data-id="${esc(p.id)}" data-s="media_play_pause"><ha-icon icon="mdi:pause"></ha-icon></button><button data-act="media" data-id="${esc(p.id)}" data-s="media_next_track"><ha-icon icon="mdi:skip-next"></ha-icon></button></div>`;
+  }
+  // Musik: every room with a speaker; tap one that plays to move it, play it in more rooms, or the whole house
+  _musicHtml() {
+    const h = this._h, dk = da(h), sp = this._speakers(), ma = this._hasMA();
+    if (!sp.length) return `<div class="wrap">${this._header(dk ? "Musik" : "Music")}<div class="empty">${dk ? "Ingen højttalere fundet." : "No speakers found."}</div></div>`;
+    this._loadFavs();
+    const sel = sp.find((x) => x.id === this._mSel) || this._playingNow()[0] || sp[0];
+    const row = (x) => {
+      const s = this._st(x.id), a = s.attributes, on = ["playing", "paused"].includes(s.state) && a.media_title, col = this._coverColor(a.entity_picture);
+      const open = x.id === sel.id && on && ma;
+      return `<div class="mrow ${on ? "" : "idle"} ${x.id === sel.id ? "sel" : ""}" style="${col ? `--mc:${col}` : ""}"><button class="mrb" data-act="msel" data-id="${esc(x.id)}"><i style="${on && a.entity_picture ? `background-image:url('${esc(a.entity_picture)}')` : ""}"></i>
+        <span><b>${esc(x.r.name)}</b><small>${esc(on ? [a.media_title, a.media_artist].filter(Boolean).join(" – ") : (dk ? "Stille" : "Quiet"))}</small></span></button>
+        ${on ? `<button class="pp" data-act="media" data-id="${esc(x.id)}" data-s="media_play_pause"><ha-icon icon="${s.state === "playing" ? "mdi:pause" : "mdi:play"}"></ha-icon></button>` : ""}</div>
+        ${open ? `<div class="mmove"><small>${dk ? "Flyt til" : "Move to"}</small><div class="chips">${sp.filter((y) => y.id !== x.id).map((y) => `<button data-act="mmove" data-id="${esc(y.id)}" data-s="${esc(x.id)}">${esc(y.r.name)}</button>`).join("")}</div>
+          <small>${dk ? "Spil også i" : "Also play in"}</small><div class="chips">${sp.filter((y) => y.id !== x.id).map((y) => `<button class="${(a.group_members || []).includes(y.id) ? "on" : ""}" data-act="mjoin" data-id="${esc(x.id)}" data-s="${esc(y.id)}">${esc(y.r.name)}</button>`).join("")}<button data-act="mall" data-id="${esc(x.id)}">${dk ? "+ Hele huset" : "+ Whole house"}</button></div></div>` : ""}`;
+    };
+    const favs = this._favs || [];
+    return `<div class="wrap music-p">${this._header(dk ? "Musik" : "Music")}
+      ${sp.map(row).join("")}
+      ${favs.length ? `<div class="sec"><span>${dk ? "Favoritter" : "Favourites"}</span><em>${esc(dk ? `spiller i ${sel.r.name}` : `plays in ${sel.r.name}`)}</em></div>
+        <div class="mfav">${favs.map((f) => `<button data-act="mfav" data-id="${esc(sel.id)}" data-s="${esc(f.uri)}" data-t="${esc(f.type)}"><i style="${f.image ? `background-image:url('${esc(f.image)}')` : ""}"></i><span>${esc(f.name)}</span></button>`).join("")}</div>` : ""}
+      ${this._roomPlayerFor(sel)}</div>`;
+  }
+  _roomPlayerFor(x) { const s = this._st(x.id); return s && ["playing", "paused"].includes(s.state) ? this._playerBlock(x.r, x.id) : ""; }
   // ---- Skole (Aula): found by itself from the Aula integration's own entities - nothing shows without it ----
   _aula() {
     const h = this._h, ents = h.entities || {}, st = h.states;
@@ -1755,8 +1918,11 @@ class DashPilotCard extends HTMLElement {
     const vpRoom = this._appCards() && hasCard("varmepilot-room-card") && (this._st("sensor.varmepilot")?.attributes?.rooms || []).some((x) => x.area_id === r.id);
     html += vpRoom ? `<div class="emb" data-keep data-card="varmepilot-room-card" data-area="${esc(r.id)}" data-key="vpr:${esc(r.id)}" style="${tokenStyle(this._c.design)}"></div>` : this._heatBlock(r, false);
     cut("heat");
+    const spk = this._speaker(r);
+    if (spk) { html += this._playerBlock(r, spk); cut("music"); }
     for (const m of r.media) {
       const s = this._st(m); if (!s || s.state === "unavailable") continue;
+      if (spk && (m === spk || s.attributes.device_class !== "tv")) continue;  // the speaker has its own player above
       const a = s.attributes, playing = s.state === "playing";
       if (!["playing", "paused", "on", "idle"].includes(s.state)) continue;
       html += `<div class="card"><h3>${t.media}</h3><div class="media">
@@ -1902,7 +2068,7 @@ class DashPilotCard extends HTMLElement {
     if (this._lp?.drag) return;  // a finger is moving something: drawn again when it lets go
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), school: () => this._schoolHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), school: () => this._schoolHtml(), music: () => this._musicHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
     // the owner's own cards go at the end of the page (not in edit mode, which has its own list)
     const withCards = this._editing || this._c.mode === "room" ? body : body.replace(/<\/div>\s*$/, `${this._ucHtml(this._ucPage())}</div>`);
     const tpl = document.createElement("template");
@@ -1972,6 +2138,18 @@ class DashPilotCard extends HTMLElement {
         const cur = Array.isArray(this._draft.people) ? this._draft.people : this._people().map((p) => p.id);
         this._draft.people = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; this._sig = null; this._render();
       }
+      else if (a === "mget") { ev.stopPropagation(); const r = this._home.rooms.find((x) => x.id === id), to = r && this._speaker(r), src = this._playingNow().filter((x) => x.id !== to);
+        if (to && src.length === 1) this._transfer(to, src[0].id); else { this._getFor = id; this._sig = null; this._render(); } }
+      else if (a === "mgetclose") { if (ev.target.closest(".wbox") && !ev.target.closest("button")) return; this._getFor = null; this._sig = null; this._render(); }
+      else if (a === "mmove") this._transfer(id, el.dataset.s);
+      else if (a === "mshuf") this._call("media_player", "shuffle_set", { entity_id: id, shuffle: el.dataset.s === "1" });
+      else if (a === "mrep") this._call("media_player", "repeat_set", { entity_id: id, repeat: el.dataset.s });
+      else if (a === "mjoin") { const on = (this._st(id)?.attributes?.group_members || []).includes(el.dataset.s);
+        on ? this._call("media_player", "unjoin", { entity_id: el.dataset.s }) : this._call("media_player", "join", { entity_id: id, group_members: [el.dataset.s] }); }
+      else if (a === "mall") this._call("media_player", "join", { entity_id: id, group_members: this._speakers().map((x) => x.id).filter((x) => x !== id) });
+      else if (a === "msel") { this._mSel = id; this._sig = null; this._render(); }
+      else if (a === "mfav") this._call("music_assistant", "play_media", { entity_id: id, media_id: el.dataset.s, media_type: el.dataset.t });
+      else if (a === "emusic") { const m = { ...(this._draft.music || {}) }; m.off = !m.off; this._draft.music = m; this._sig = null; this._render(); }
       else if (a === "scday") { this._scDay = Number(id) || 0; this._sig = null; this._render(); }
       else if (a === "eschool") { const sc = { ...(this._draft.school || {}) }; sc.off = !sc.off; this._draft.school = sc; this._sig = null; this._render(); }
       else if (a === "ekid") { const sc = { ...(this._draft.school || {}) }, hid = new Set(sc.hide || []); hid.has(id) ? hid.delete(id) : hid.add(id); sc.hide = [...hid]; this._draft.school = sc; this._sig = null; this._render(); }
@@ -2003,7 +2181,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "alloff") this._call("light", "turn_off", { entity_id: this._home.rooms.flatMap((r) => r.lights).filter((l) => this._st(l)?.state === "on") });
       else if (a === "mood") this._call("select", "select_option", { entity_id: id, option: el.dataset.opt });
       else if (a === "temp") { const s = this._st(id); const v = (num(s?.attributes?.temperature) ?? 20) + parseFloat(el.dataset.d); this._call("climate", "set_temperature", { entity_id: id, temperature: v }); }
-      else if (a === "media") this._call("media_player", el.dataset.s, { entity_id: id });
+      else if (a === "media") { ev.stopPropagation(); this._call("media_player", el.dataset.s, { entity_id: id }); }
       else if (a === "cover") this._call("cover", el.dataset.s, { entity_id: id.split(",") });
       else if (a === "kind") { this._kindOpen = this._kindOpen === id ? null : id; this._sig = null; this._render(); }
       else if (a === "setkind") {
@@ -2021,6 +2199,7 @@ class DashPilotCard extends HTMLElement {
       if (el.dataset?.act === "covpos") return this._call("cover", "set_cover_position", { entity_id: el.dataset.id, position: parseInt(el.value, 10) });
       if (el.dataset?.act === "covtilt") return this._call("cover", "set_cover_tilt_position", { entity_id: el.dataset.id, tilt_position: parseInt(el.value, 10) });
       if ("epage" in (el.dataset || {})) { this._ucFor = el.value; this._sig = null; this._render(); return; }
+      if (el.dataset?.act === "seek") return this._call("media_player", "media_seek", { entity_id: el.dataset.id, seek_position: parseInt(el.value, 10) });
       if (el.dataset?.act === "vol") return this._call("media_player", "volume_set", { entity_id: el.dataset.id, volume_level: parseInt(el.value, 10) / 100 });
       if (el.dataset?.act === "lbri") return this._call("light", "turn_on", { entity_id: el.dataset.id, brightness_pct: parseInt(el.value, 10) });
       if (el.dataset?.act === "lct") return this._call("light", "turn_on", { entity_id: el.dataset.id, color_temp_kelvin: parseInt(el.value, 10) });
@@ -2194,6 +2373,35 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .meal{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;margin:-4px 0 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:left}
 .meal .mi{font-size:22px}.meal small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}.meal b{font-weight:600;font-size:14.5px}
 .meal em{margin-left:auto;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap}
+.r .hdl{display:inline-flex;align-items:center;gap:8px}.r.hasm .s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .mpp,.r .mget{display:inline-flex;align-items:center;gap:4px;height:28px;border-radius:14px;font-size:11.5px;font-weight:700}
+.r .mpp{width:28px;justify-content:center;background:var(--fg);color:var(--bg)}.r .mpp ha-icon,.r .mget ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
+.r .mget{width:28px;justify-content:center;background:color-mix(in srgb,var(--fg) 16%,transparent);color:var(--fg)}
+.mline{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 8px;margin:-4px 0 14px;border-radius:22px;background:linear-gradient(110deg,color-mix(in srgb,var(--mc,#7a5cff) 40%,transparent),var(--card));border:1px solid var(--line)}
+.mline .mgo{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;color:inherit}
+.mline i,.mopt i,.mrow i,.mq i,.mfav i{display:block;flex:none;background:linear-gradient(135deg,var(--mc,#ff6b9a),#5b2b8a) center/cover;border-radius:10px}
+.mline i{width:44px;height:44px}.mline span{min-width:0}.mline small{display:block;font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.mline b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mline em{display:block;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mline>button:not(.mgo),.mrow .pp{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(255,255,255,.1)}
+.mline .pp,.mrow .pp,.mpl .pp{background:var(--fg);color:var(--bg)}
+.mopt{display:flex;align-items:center;gap:12px;width:100%;padding:10px;margin-top:8px;border-radius:16px;text-align:left;color:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mc,#7a5cff) 32%,transparent),transparent)}
+.mopt i{width:46px;height:46px}.mopt b{display:block;font-size:14px}.mopt small{display:block;font-size:12px;opacity:.7}
+.mpl{background:linear-gradient(180deg,color-mix(in srgb,var(--mc,#7a3b8f) 70%,transparent) 0%,color-mix(in srgb,var(--mc,#3a1f55) 30%,var(--card)) 60%,var(--card) 100%)}
+.mpl.quiet{background:var(--card)}
+.mcov{width:min(240px,70%);aspect-ratio:1;border-radius:18px;margin:6px auto 16px;background:linear-gradient(135deg,var(--mc,#ff6b9a),#5b2b8a) center/cover;box-shadow:0 18px 40px -14px rgba(0,0,0,.7)}
+.mtt b{display:block;font-size:19px;font-weight:650}.mtt span{font-size:13px;opacity:.78}
+.mseek{width:100%;margin:16px 0 2px;accent-color:#fff}.mtm{display:flex;justify-content:space-between;font-size:11.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.mctl{display:flex;justify-content:space-between;align-items:center;margin:12px 4px 4px}.mctl button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;opacity:.9}
+.mctl button.on{color:#ff9ccc}.mctl .pp{width:62px;height:62px;opacity:1}.mctl .pp ha-icon{--mdc-icon-size:28px;width:28px;height:28px}
+.mgrp,.mnext,.mmove{margin-top:14px}.mgrp small,.mnext>small,.mmove>small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;margin:10px 0 8px}
+.mq{display:flex;align-items:center;gap:12px;padding:6px 0}.mq i{width:40px;height:40px;border-radius:8px}.mq b{display:block;font-size:13.5px}.mq small{font-size:12px;opacity:.65}
+.mrow{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-top:8px;border-radius:20px;background:linear-gradient(100deg,color-mix(in srgb,var(--mc,transparent) 30%,transparent),var(--card));border:1px solid var(--line)}
+.mrow.idle{opacity:.55;background:var(--card)}.mrow.sel{border-color:color-mix(in srgb,#7dffcf 55%,transparent)}
+.mrow .mrb{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;color:inherit}.mrow i{width:40px;height:40px}.mrow.idle i{background:rgba(255,255,255,.08)}
+.mrow b{display:block;font-size:14px}.mrow small{display:block;font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mmove{padding:4px 14px 12px;margin:-4px 0 6px;border-radius:0 0 20px 20px;border:1px dashed color-mix(in srgb,#7dffcf 40%,transparent);border-top:0}
+.mfav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mfav button{border-radius:16px;padding:8px;background:var(--card);text-align:left;color:inherit;font-size:12px}
+.mfav i{width:100%;aspect-ratio:1.4;margin-bottom:6px;border-radius:12px}
 .school{display:block;width:100%;padding:12px 14px;margin:-4px 0 14px;border-radius:22px;background:var(--card);border:1px solid var(--line);text-align:left;color:inherit;font:inherit;cursor:pointer}
 .school .sch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
 .school .smsg{letter-spacing:0;text-transform:none;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px;background:color-mix(in srgb,#ff9f0a 20%,transparent);color:#ffb340}
@@ -2755,6 +2963,8 @@ class DashPilotStrategy {
         ...(meals.length ? [{ title: da ? "Mad" : "Food", path: "mad", type: "panel", icon: "mdi:silverware-fork-knife", cards: [card({ mode: "food" })] }] : []),
         ...(!config.layout?.school?.off && Object.keys(hass.states).some((id) => id.startsWith("calendar.") && (hass.entities?.[id]?.platform === "aula" || id.startsWith("calendar.skoleskema_")))
           ? [{ title: da ? "Skole" : "School", path: "skole", type: "panel", icon: "mdi:school-outline", cards: [card({ mode: "school" })] }] : []),
+        ...(!config.layout?.music?.off && rooms.some((r) => r.media.some((id) => hass.states[id]?.attributes?.device_class !== "tv"))
+          ? [{ title: da ? "Musik" : "Music", path: "musik", type: "panel", icon: "mdi:music", cards: [card({ mode: "music" })] }] : []),
         { title: da ? "Opdag" : "Discover", path: "opdag", type: "panel", icon: "mdi:compass-outline", cards: [card({ mode: "discover" })] },
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],
