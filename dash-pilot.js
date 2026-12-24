@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.32.0";
+const VERSION = "0.33.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -154,6 +154,8 @@ const APPS = [
 ];
 const KOFI = "https://ko-fi.com/clahen86";
 // switches that are an app's or a device's own settings, not something you turn on in a room
+// Aula's own calendars (school timetable, weekly plan, birthdays): shown in the school line and page, not the agenda
+const AULA_CAL = /^(skoleskema|ugeplan|f(ø|oe)dselsdage)\s/i;
 const OWN_PLATFORMS = ["glow_pilot", "heat_pilot", "energy_pilot", "appliance_watch", "adaptive_lighting", "circadian_lighting", "pligt_pilot", "hus_chat", "update_guard"];
 const SWITCH_NOT = /child|lock|b[øo]rn|indicat|indikat|led_indic|power_on|restore|update|auto_?off|do_?not|buzzer|sound|alarm|motion_detect|privacy|ota|firmware|charg|lader|wallbox|easee|zaptec|inverter|battery|export|grid|eco_?mode|away_?mode|config|heartbeat|linkage|adaptive|interference|sensitiv|reverse|direction|dock|camera|enabled|calibrat|_mode|selfident|detect/i;
 // a switch is a room's own (a plug, a relay) only when its device isn't something else - not a blind's, a camera's, a robot's …
@@ -543,6 +545,7 @@ class DashPilotCard extends HTMLElement {
     for (const r of this._home.rooms) [...r.lights, ...r.temp, ...r.hum, ...r.co2, ...r.occ, ...r.climate, ...r.media, ...r.covers, r.mood].forEach((x) => x && ids.add(x));
     for (const m of this._home.mowers || []) { ids.add(m); const b = this._mowParts(m).batteryId; if (b) ids.add(b); }
     for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || /_status$/.test(id)) ids.add(id);
+    for (const [id, e] of Object.entries(this._h.entities || {})) if (e.platform === "aula" && !id.startsWith("calendar.")) ids.add(id);
     const minute = new Date().getMinutes();
     return minute + "|" + [...ids].map((id) => { const s = this._h.states[id]; return s ? s.last_updated : ""; }).join("|");
   }
@@ -804,7 +807,8 @@ class DashPilotCard extends HTMLElement {
       <div class="slot">${this._nowChips()}</div>
       <div class="slot">${["day", "evening"].includes(this._period()) ? this._mealLine() : ""}</div>
       <div class="slot">${this._agendaHtml()}</div>
-      <div class="slot">${this._people().length ? this._peopleRow() : ""}</div></div><div class="hr">
+      <div class="slot">${this._people().length ? this._peopleRow() : ""}</div>
+      <div class="slot">${this._schoolLine()}</div></div><div class="hr">
       <div class="floors">${bar}${canEdit ? `<button class="pen" data-act="edit" aria-label="${da(h) ? "Rediger" : "Edit"}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</div>
       <div class="rooms">${rooms.length ? rooms.map(tile).join("") : `<div class="empty">${esc(t.nothing)}</div>`}</div>
       ${this._discoverLink()}
@@ -888,6 +892,10 @@ class DashPilotCard extends HTMLElement {
       <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Horisont", "Horizon"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
+      ${(() => { const a = this._aula(); if (!a) return ""; const sc = d.school || {}, hid = sc.hide || [];
+        return `<div class="sec"><span>${dk ? "Skole (Aula)" : "School (Aula)"}</span></div>
+        <div class="chips ppick"><button class="${sc.off ? "" : "on"}" data-act="eschool">${sc.off ? (dk ? "Aula er slået fra" : "Aula is off") : (dk ? "Vis Aula" : "Show Aula")}</button>
+        ${sc.off ? "" : a.kids.map((k) => `<button class="${hid.includes(k.key) ? "" : "on"}" data-act="ekid" data-id="${esc(k.key)}">${esc(k.name)}</button>`).join("")}</div>`; })()}
       <div class="floors">${bar}</div>
       <div class="rooms">${list.map(tile).join("")}</div>
       ${this._ucEditHtml()}
@@ -897,7 +905,7 @@ class DashPilotCard extends HTMLElement {
   _startEdit() {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
-      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})) };
+      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})) };
     this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
     this._designAtEdit = this._c.design;
@@ -906,7 +914,8 @@ class DashPilotCard extends HTMLElement {
   async _saveEdit(reset) {
     const path = this._dashPath();
     const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
-    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}) };
+    const school = d.school && (d.school.off || (d.school.hide || []).length) ? { ...(d.school.off ? { off: true } : {}), ...((d.school.hide || []).length ? { hide: d.school.hide } : {}) } : null;
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
       if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
@@ -1017,7 +1026,120 @@ class DashPilotCard extends HTMLElement {
   _agendaCals() {
     const h = this._h, NOT = /workday|helligdag|holiday|feiertag|feestdag|ugenumre|week|kalenderwoche|affald|waste|dantherm|ventil|vacuum|robot|update/i;
     return Object.keys(h.states).filter((id) => id.startsWith("calendar.") && !NOT.test(`${id} ${h.states[id].attributes.friendly_name || ""}`)
-      && !/workday|holiday|affalddk|waste_collection|dantherm/.test(h.entities?.[id]?.platform || ""));
+      && !/workday|holiday|affalddk|waste_collection|dantherm|aula/.test(h.entities?.[id]?.platform || "") && !AULA_CAL.test(h.states[id].attributes.friendly_name || ""));
+  }
+  // ---- Skole (Aula): found by itself from the Aula integration's own entities - nothing shows without it ----
+  _aula() {
+    const h = this._h, ents = h.entities || {}, st = h.states;
+    const isAula = (id) => ents[id]?.platform === "aula";
+    const cals = Object.keys(st).filter((id) => id.startsWith("calendar.") && (isAula(id) || id.startsWith("calendar.skoleskema_")));
+    const named = (re) => cals.map((id) => { const m = re.exec(st[id].attributes.friendly_name || ""); return m ? [m[1].toLowerCase(), id] : null; }).filter(Boolean);
+    const sched = named(/^Skoleskema\s+(\S+)/i), plan = Object.fromEntries(named(/^Ugeplan\s+(\S+)/i)), bday = Object.fromEntries(named(/^F(?:ø|oe)dselsdage\s+(\S+)/i));
+    if (!sched.length) return null;
+    const sensors = Object.keys(st).filter((id) => id.startsWith("sensor.") && isAula(id));
+    const kids = sched.map(([k, id]) => {
+      const name = (st[id].attributes.friendly_name || "").split(/\s+/)[1] || k;
+      const sid = sensors.find((x) => new RegExp(`\\b${k}\\b`, "i").test(`${x.replace(/_/g, " ")} ${st[x].attributes.friendly_name || ""}`));
+      return { key: id, name, sched: id, plan: plan[k] || null, bday: bday[k] || null, sensor: sid || null };
+    });
+    const msg = Object.keys(st).find((id) => id.startsWith("binary_sensor.") && (isAula(id) || id === "binary_sensor.aula_aulamessage")) || null;
+    return { kids, msg };
+  }
+  _school() {
+    const a = this._aula(), cfg = this._c.layout?.school || {};
+    if (!a || cfg.off) return null;
+    const hide = cfg.hide || [];
+    return { ...a, kids: a.kids.filter((k) => !hide.includes(k.key)) };
+  }
+  _loadSchool(full = false) {
+    const sc = this._school(); if (!sc || !this._h.callApi) return;
+    const now = Date.now(), tag = full ? "full" : "home";
+    if (this._scT?.[tag] && now - this._scT[tag] < 10 * 60000) return;
+    this._scT = { ...(this._scT || {}), [tag]: now };
+    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const get = (id, days) => this._h.callApi("GET", `calendars/${id}?start=${encodeURIComponent(day0.toISOString())}&end=${encodeURIComponent(new Date(day0.getTime() + days * 86400000).toISOString())}`)
+      .then((evs) => (evs || []).map((e) => ({ title: e.summary || "", start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date, allDay: !e.start?.dateTime, where: e.location || "", note: e.description || "" }))).catch(() => []);
+    const jobs = sc.kids.flatMap((k) => [get(k.sched, full ? 8 : 4).then((v) => ["s", k.key, v]),
+      ...(full && k.plan ? [get(k.plan, 8).then((v) => ["p", k.key, v])] : []), ...(full && k.bday ? [get(k.bday, 45).then((v) => ["b", k.key, v])] : [])]);
+    Promise.all(jobs).then((rows) => {
+      const out = { ...(this._sc || { s: {}, p: {}, b: {} }) };
+      for (const [kind, key, v] of rows) out[kind] = { ...(out[kind] || {}), [key]: v };
+      this._sc = out; this._sig = null; this._render();
+    });
+  }
+  // a child's lessons on one day (0 = today), in order
+  _lessons(key, off = 0) {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + off); const d1 = new Date(d0.getTime() + 86400000);
+    return ((this._sc?.s || {})[key] || []).filter((e) => !e.allDay && new Date(e.start) >= d0 && new Date(e.start) < d1).sort((x, y) => new Date(x.start) - new Date(y.start));
+  }
+  _hm(t) { return new Date(t).toLocaleTimeString(this._h.locale?.language || "da", { hour: "2-digit", minute: "2-digit" }); }
+  _kidState(k) {
+    const s = k.sensor ? String(this._st(k.sensor)?.state || "") : "";
+    if (/syg|sick/i.test(s)) return "sick";
+    if (/ferie|fri\b/i.test(s)) return "off";
+    if (/kommet|til stede|på tur|sover/i.test(s)) return "in";
+    if (/gået|hentet/i.test(s)) return "gone";
+    return null;
+  }
+  _schoolLine() {
+    const sc = this._school(); if (!sc) return "";
+    if (!this._sc) { this._loadSchool(); return ""; }
+    this._loadSchool();
+    const dk = da(this._h), now = Date.now(), hr = new Date().getHours();
+    const msg = sc.msg && this._st(sc.msg)?.state === "on";
+    const day = (off) => sc.kids.map((k) => ({ k, l: this._lessons(k.key, off) })).filter((x) => x.l.length);
+    const today = day(0), lastEnd = Math.max(0, ...today.map((x) => new Date(x.l[x.l.length - 1].end).getTime()));
+    let head = "", chips = [];
+    if (today.length && hr >= 6 && now < lastEnd + 30 * 60000) {
+      head = dk ? "Skole" : "School";
+      chips = today.map(({ k, l }) => {
+        const a = new Date(l[0].start).getTime(), b = new Date(l[l.length - 1].end).getTime(), ks = this._kidState(k);
+        const cls = ks === "sick" ? "sick" : ks === "gone" || now > b ? "done" : ks === "in" || (now >= a && now <= b) ? "in" : "soon";
+        const txt = ks === "sick" ? (dk ? "syg" : "sick") : `${this._hm(l[0].start)}–${this._hm(l[l.length - 1].end)}`;
+        return `<span class="kid ${cls}"><i></i><b>${esc(k.name)}</b><span>${esc(txt)}</span></span>`;
+      });
+    } else if (hr >= 16 && hr < 22 && day(1).length) {
+      head = dk ? "I morgen" : "Tomorrow";
+      chips = day(1).map(({ k, l }) => `<span class="kid soon"><i></i><b>${esc(k.name)}</b><span>${esc(`${this._hm(l[0].start)}–${this._hm(l[l.length - 1].end)}`)}</span></span>`);
+    }
+    if (!chips.length && !msg) return "";
+    return `<button class="school" data-act="go" data-path="skole"><span class="sch"><span>🎒 ${esc(head || "Aula")}</span>${msg ? `<span class="smsg">📬 ${dk ? "Ny besked" : "New message"}</span>` : ""}</span>
+      ${chips.length ? `<span class="kids">${chips.join("")}</span>` : ""}</button>`;
+  }
+  _schoolHtml() {
+    const h = this._h, dk = da(h), sc = this._school();
+    if (!sc) return `<div class="wrap">${this._header(dk ? "Skole" : "School")}<div class="empty">${dk ? "Aula er slået fra eller ikke sat op." : "Aula is turned off or not set up."}</div></div>`;
+    this._loadSchool(true);
+    const loc = h.locale?.language || "da", off = this._scDay || 0;
+    const dayName = (o) => { const d = new Date(); d.setDate(d.getDate() + o); return o === 0 ? (dk ? "I dag" : "Today") : o === 1 ? (dk ? "I morgen" : "Tomorrow") : d.toLocaleDateString(loc, { weekday: "long" }); };
+    const m = sc.msg ? this._st(sc.msg) : null, mOn = m?.state === "on";
+    const clean = (x) => { const d = document.createElement("div"); d.innerHTML = String(x || "").replace(/<\/(div|p|br)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n"); return (d.textContent || "").split("\n").map((x) => x.replace(/[\s\u00a0]+/g, " ").trim()).filter((x, i, a) => x || (i && a[i - 1])).join("\n").trim(); };
+    const msgCard = mOn && m.attributes.subject ? `<div class="card smsgc"><h3>📬 ${dk ? "Ny besked i Aula" : "New message in Aula"}<em>${esc(m.attributes.sender || "")}</em></h3>
+      <div class="mname">${esc(m.attributes.subject)}</div><div class="mtext">${esc(clean(m.attributes.text)).slice(0, 700)}</div>
+      <div class="vbtn one"><a class="go" href="https://www.aula.dk" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>${dk ? "Åbn Aula" : "Open Aula"}</a></div></div>` : "";
+    const days = [0]; for (let o = 1; days.length < 5 && o < 14; o++) { const x = new Date(); x.setDate(x.getDate() + o); if (x.getDay() % 6) days.push(o); }
+    const tabs = days.map((o) => `<button class="${o === off ? "on" : ""}" data-act="scday" data-id="${o}">${esc(dayName(o))}</button>`).join("");
+    const kid = (k) => {
+      const l = this._lessons(k.key, off), ks = off === 0 ? this._kidState(k) : null, food = off === 0 ? this._st(k.sensor || "")?.attributes?.skolemad_today : null;
+      const stTxt = { sick: dk ? "Syg i dag" : "Sick today", off: dk ? "Fri i dag" : "Off today", in: dk ? "I skole" : "At school", gone: dk ? "Gået hjem" : "Gone home" }[ks] || "";
+      const rows = l.map((e) => { const [subj, ...rest] = e.title.split(", "), who = rest.join(", "), sub = /vikar/i.test(who);
+        return `<div class="les ${sub ? "sub" : ""}"><span class="lt">${esc(this._hm(e.start))}<small>${esc(this._hm(e.end))}</small></span><span class="ln"><b>${esc(subj)}</b><small>${esc([who, e.where].filter(Boolean).join(" · "))}</small></span></div>`; }).join("");
+      return `<div class="card kidc"><h3>${esc(k.name)}<em>${esc(l.length ? `${this._hm(l[0].start)}–${this._hm(l[l.length - 1].end)}` : stTxt || (dk ? "Ingen skole" : "No school"))}</em></h3>
+        ${stTxt && l.length ? `<div class="kst ${ks}">${esc(stTxt)}</div>` : ""}${rows || `<div class="mdesc">${dk ? "Ingen timer i skemaet." : "No lessons on the timetable."}</div>`}
+        ${food && typeof food === "string" ? `<div class="mdesc" style="margin-top:10px">🍽 ${esc(food)}</div>` : ""}</div>`;
+    };
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const plans = sc.kids.flatMap((k) => ((this._sc?.p || {})[k.key] || []).map((e) => ({ ...e, who: k.name }))).filter((e) => new Date(e.end || e.start) >= d0)
+      .sort((a, b) => new Date(a.start) - new Date(b.start)).slice(0, 12);
+    const seen = new Set(), bdays = sc.kids.flatMap((k) => (this._sc?.b || {})[k.key] || []).filter((e) => !seen.has(e.title + e.start) && seen.add(e.title + e.start))
+      .sort((a, b) => new Date(a.start) - new Date(b.start)).slice(0, 8);
+    const when = (e) => new Date(String(e.start).length <= 10 ? e.start + "T12:00" : e.start).toLocaleDateString(loc, { day: "numeric", month: "short" });
+    return `<div class="wrap school-p">${this._header(dk ? "Skole" : "School")}
+      ${msgCard}
+      <div class="chips plans">${tabs}</div>
+      ${sc.kids.map(kid).join("")}
+      ${plans.length ? `<div class="card"><h3>${dk ? "Ugeplan" : "Weekly plan"}</h3>${plans.map((e) => `<div class="ag"><span class="agt">${esc(when(e))}</span><span class="agn">${esc(e.title)}${e.note ? `<small>${esc(clean(e.note)).slice(0, 160)}</small>` : ""}</span><span class="agw">${esc(e.who)}</span></div>`).join("")}</div>` : ""}
+      ${bdays.length ? `<div class="card"><h3>${dk ? "Fødselsdage" : "Birthdays"}</h3>${bdays.map((e) => `<div class="ag"><span class="agt">${esc(when(e))}</span><span class="agn">🎂 ${esc(e.title)}</span></div>`).join("")}</div>` : ""}</div>`;
   }
   _loadAgenda() {
     const now = Date.now();
@@ -1780,7 +1902,7 @@ class DashPilotCard extends HTMLElement {
     if (this._lp?.drag) return;  // a finger is moving something: drawn again when it lets go
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), school: () => this._schoolHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
     // the owner's own cards go at the end of the page (not in edit mode, which has its own list)
     const withCards = this._editing || this._c.mode === "room" ? body : body.replace(/<\/div>\s*$/, `${this._ucHtml(this._ucPage())}</div>`);
     const tpl = document.createElement("template");
@@ -1850,6 +1972,9 @@ class DashPilotCard extends HTMLElement {
         const cur = Array.isArray(this._draft.people) ? this._draft.people : this._people().map((p) => p.id);
         this._draft.people = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; this._sig = null; this._render();
       }
+      else if (a === "scday") { this._scDay = Number(id) || 0; this._sig = null; this._render(); }
+      else if (a === "eschool") { const sc = { ...(this._draft.school || {}) }; sc.off = !sc.off; this._draft.school = sc; this._sig = null; this._render(); }
+      else if (a === "ekid") { const sc = { ...(this._draft.school || {}) }, hid = new Set(sc.hide || []); hid.has(id) ? hid.delete(id) : hid.add(id); sc.hide = [...hid]; this._draft.school = sc; this._sig = null; this._render(); }
       else if (a === "meal") this._savePrefs({ meal_plan: id });
       else if (a === "mealedit") { this._mealEdit = !this._mealEdit; this._sig = null; this._render(); }
       else if (a === "mealhide") { const hid = new Set(DashPilotCard._prefs?.meal_hidden || []); hid.has(id) ? hid.delete(id) : hid.add(id); this._savePrefs({ meal_hidden: [...hid] }); }
@@ -2069,6 +2194,20 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .meal{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;margin:-4px 0 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);text-align:left}
 .meal .mi{font-size:22px}.meal small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65}.meal b{font-weight:600;font-size:14.5px}
 .meal em{margin-left:auto;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap}
+.school{display:block;width:100%;padding:12px 14px;margin:-4px 0 14px;border-radius:22px;background:var(--card);border:1px solid var(--line);text-align:left;color:inherit;font:inherit;cursor:pointer}
+.school .sch{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.75}
+.school .smsg{letter-spacing:0;text-transform:none;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:10px;background:color-mix(in srgb,#ff9f0a 20%,transparent);color:#ffb340}
+.school .kids{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.kid{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:15px;background:color-mix(in srgb,currentColor 6%,transparent);font-size:13px}
+.kid i{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.35}.kid b{font-weight:600}.kid>span{opacity:.72;white-space:nowrap}
+.kid.in i{background:#7dffcf;opacity:1;box-shadow:0 0 8px #7dffcf}.kid.sick i{background:#ff6b6b;opacity:1}.kid.done{opacity:.55}
+.school-p .chips.plans{margin-top:4px}
+.les{display:flex;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}.les:first-of-type{border-top:0;margin-top:6px}
+.les .lt{width:46px;flex:none;font-variant-numeric:tabular-nums}.les .lt small,.les .ln small{display:block;opacity:.6;font-size:11.5px}
+.les .ln b{font-weight:600}.les.sub .ln small{color:#ffb340;opacity:1}
+.kst{display:inline-block;margin-top:8px;font-size:12px;padding:3px 9px;border-radius:10px;background:color-mix(in srgb,currentColor 8%,transparent)}.kst.sick{color:#ff6b6b}.kst.in{color:#7dffcf}
+.smsgc .mtext{white-space:pre-line;font-size:13.5px;line-height:1.5;opacity:.85;margin-top:8px;max-height:220px;overflow:auto}
+.ag .agn small{display:block;opacity:.6;font-size:11.5px;margin-top:2px}
 .mname{font-size:22px;font-weight:300;margin-top:10px;line-height:1.25}.mdesc{font-size:13px;opacity:.78;margin-top:6px;line-height:1.45}
 .plans{position:relative;margin:0 0 12px}.plans button{display:inline-flex;align-items:center;gap:6px;--mdc-icon-size:16px}
 .plans button.off{opacity:.45;text-decoration:line-through}.plans button.edit{margin-left:auto;background:none;border:0;color:#7dffcf}.plans button{background:rgba(255,255,255,.1);border:1px solid var(--line);color:var(--fg)}
@@ -2103,6 +2242,8 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .vbtn button{height:44px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.08);font-size:14px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;text-align:center}
 .vbtn button.go{background:linear-gradient(135deg,#30d158,#0a84ff);border:0;box-shadow:0 0 20px -4px rgba(48,209,88,.8)}
 .vbtn.one{grid-template-columns:1fr}
+.vbtn a{height:44px;border-radius:16px;font-size:14px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;color:#fff;text-decoration:none}
+.vbtn a.go{background:linear-gradient(135deg,#30d158,#0a84ff);box-shadow:0 0 20px -4px rgba(48,209,88,.8)}
 .mw::before{background:radial-gradient(90% 80% at 100% 0%,rgba(48,209,88,.20),transparent 60%),radial-gradient(70% 70% at 0% 100%,rgba(100,210,255,.10),transparent 60%)}
 .mwic{width:54px;height:54px;flex:none;border-radius:18px;display:grid;place-items:center;background:color-mix(in srgb,var(--vcol) 18%,rgba(255,255,255,.06));border:1px solid color-mix(in srgb,var(--vcol) 45%,transparent);color:var(--vcol)}
 .mwic ha-icon{--mdc-icon-size:30px}
@@ -2612,6 +2753,8 @@ class DashPilotStrategy {
         ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
         ...(machines.length || vacuums.length ? [{ title: da ? "Maskiner" : "Machines", path: "maskiner", type: "panel", icon: "mdi:washing-machine", cards: [card({ mode: "machines" })] }] : []),
         ...(meals.length ? [{ title: da ? "Mad" : "Food", path: "mad", type: "panel", icon: "mdi:silverware-fork-knife", cards: [card({ mode: "food" })] }] : []),
+        ...(!config.layout?.school?.off && Object.keys(hass.states).some((id) => id.startsWith("calendar.") && (hass.entities?.[id]?.platform === "aula" || id.startsWith("calendar.skoleskema_")))
+          ? [{ title: da ? "Skole" : "School", path: "skole", type: "panel", icon: "mdi:school-outline", cards: [card({ mode: "school" })] }] : []),
         { title: da ? "Opdag" : "Discover", path: "opdag", type: "panel", icon: "mdi:compass-outline", cards: [card({ mode: "discover" })] },
         ...rooms.map((r) => ({ title: r.name, path: r.id, type: "panel", subview: true, back_path: "home", cards: [card({ mode: "room", area: r.id })] })),
       ],

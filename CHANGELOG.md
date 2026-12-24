@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.33.0 – 2026-12-24
+- School (Aula): with the Aula integration, the home page shows each child's school day (meets – off) with a dot for at school, done or sick, and "Tomorrow" in the evening. A new message in Aula shows on it too
+- Tap it for the new School page: each child's lessons with teacher and room (a substitute stands out), the next school days, the weekly plan, birthdays and the latest Aula message
+- Choose in edit mode which children are shown, or turn Aula off completely. Without Aula nothing shows
+- Aula's timetables no longer fill the "Today" list as well
+
 ## 0.32.0 – 2026-12-23
 - The app cards (Glow Pilot, Madplan, Varmepilot, Energy Pilot, Machines) appear the moment their code is loaded, instead of waiting for the next redraw
 - Each card's place keeps the height it had last time, so the page no longer jumps when they arrive
