@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.35.0";
+const VERSION = "0.36.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -904,7 +904,9 @@ class DashPilotCard extends HTMLElement {
       ${(() => { const a = this._aula(); if (!a) return ""; const sc = d.school || {}, hid = sc.hide || [];
         return `<div class="sec"><span>${dk ? "Skole (Aula)" : "School (Aula)"}</span></div>
         <div class="chips ppick"><button class="${sc.off ? "" : "on"}" data-act="eschool">${sc.off ? (dk ? "Aula er slået fra" : "Aula is off") : (dk ? "Vis Aula" : "Show Aula")}</button>
-        ${sc.off ? "" : a.kids.map((k) => `<button class="${hid.includes(k.key) ? "" : "on"}" data-act="ekid" data-id="${esc(k.key)}">${esc(k.name)}</button>`).join("")}</div>`; })()}
+        ${sc.off ? "" : a.kids.map((k) => `<button class="${hid.includes(k.key) ? "" : "on"}" data-act="ekid" data-id="${esc(k.key)}">${esc(k.name)}</button>`).join("")}</div>
+        ${sc.off ? "" : `<div class="chips ppick"><button class="${sc.shortcut ? "on" : ""}" data-act="eaulasc">${dk ? "iPhone: brug min Aula-genvej" : "iPhone: use my Aula shortcut"}</button></div>
+        <div style="font-size:12px;color:var(--dp-muted,#9aa3b2);margin:4px 2px 8px;line-height:1.35">${dk ? "På iPhone kan Aula-appen kun åbnes via en genvej: lav i Genveje en genvej ved navn \u201cAula\u201d, der åbner Aula-appen. Android åbner appen af sig selv." : "On iPhone the Aula app opens only through a shortcut: in Shortcuts make one named \u201cAula\u201d that opens the Aula app. Android opens the app by itself."}</div>`}`; })()}
       <div class="floors">${bar}</div>
       <div class="rooms">${list.map(tile).join("")}</div>
       ${this._ucEditHtml()}
@@ -1198,6 +1200,31 @@ class DashPilotCard extends HTMLElement {
   }
   _roomPlayerFor(x) { const s = this._st(x.id); return s && ["playing", "paused"].includes(s.state) ? this._playerBlock(x.r, x.id) : ""; }
   // ---- Skole (Aula): found by itself from the Aula integration's own entities - nothing shows without it ----
+  // "Open Aula": the Aula app where it can be opened, else aula.dk. Android (the Home Assistant app): the app can't
+  // start another app from a link (it can't see it: "no app can open this link") - its own command does it,
+  // command_launch_app sent to this phone (_aulaPhone), and the Play Store when Aula isn't installed. iPhone: aula.dk has no app link and the app no public address, so the
+  // owner's own shortcut named "Aula" when they turned it on (layout.school.shortcut), else aula.dk.
+  // This phone's notify service, when the page runs in the Home Assistant app on Android: the model in the app's own
+  // user agent ("Android 14; SM-S918B") matched to one of the user's own mobile_app devices
+  _aulaPhone() {
+    const ua = navigator.userAgent || "", h = this._h;
+    if (!/Home ?Assistant/i.test(ua) || !/Android/i.test(ua) || !h?.services?.notify) return null;
+    const m = ua.match(/Android [\d.]+; ([^;)]+?)(?: Build|\))/), model = (m?.[1] || "").trim().toLowerCase();
+    const slug = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const phones = Object.values(h.devices || {}).filter((d) => (d.identifiers || []).some((i) => i[0] === "mobile_app"))
+      .map((d) => ({ d, svc: `mobile_app_${slug(d.name_by_user || d.name)}` })).filter((x) => h.services.notify[x.svc]);
+    const hit = phones.filter((x) => model && String(x.d.model || "").toLowerCase() === model);
+    return (hit.length === 1 ? hit[0] : phones.length === 1 ? phones[0] : null)?.svc || null;
+  }
+  // "Hide" on the new-message card: that message stays hidden on this device until another one comes
+  _aulaMsgKey(m) { return m ? [m.attributes?.subject, m.attributes?.sender, m.attributes?.date || m.attributes?.sent || m.last_changed].map((x) => String(x || "")).join("|") : ""; }
+  _aulaMsgHidden(m) { try { return !!m && localStorage.getItem("dp_aula_msg_hidden") === this._aulaMsgKey(m); } catch (e) { return false; } }
+  _aulaHref() {
+    const ua = navigator.userAgent || "", web = "https://www.aula.dk";
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    if (ios && this._c.layout?.school?.shortcut) return "shortcuts://run-shortcut?name=Aula";
+    return web;
+  }
   _aula() {
     const h = this._h, ents = h.entities || {}, st = h.states;
     const isAula = (id) => ents[id]?.platform === "aula";
@@ -1255,7 +1282,7 @@ class DashPilotCard extends HTMLElement {
     if (!this._sc) { this._loadSchool(); return ""; }
     this._loadSchool();
     const dk = da(this._h), now = Date.now(), hr = new Date().getHours();
-    const msg = sc.msg && this._st(sc.msg)?.state === "on";
+    const msg = sc.msg && this._st(sc.msg)?.state === "on" && !this._aulaMsgHidden(this._st(sc.msg));
     const day = (off) => sc.kids.map((k) => ({ k, l: this._lessons(k.key, off) })).filter((x) => x.l.length);
     const today = day(0), lastEnd = Math.max(0, ...today.map((x) => new Date(x.l[x.l.length - 1].end).getTime()));
     let head = "", chips = [];
@@ -1283,9 +1310,12 @@ class DashPilotCard extends HTMLElement {
     const dayName = (o) => { const d = new Date(); d.setDate(d.getDate() + o); return o === 0 ? (dk ? "I dag" : "Today") : o === 1 ? (dk ? "I morgen" : "Tomorrow") : d.toLocaleDateString(loc, { weekday: "long" }); };
     const m = sc.msg ? this._st(sc.msg) : null, mOn = m?.state === "on";
     const clean = (x) => { const d = document.createElement("div"); d.innerHTML = String(x || "").replace(/<\/(div|p|br)>/gi, "\n").replace(/<br\s*\/?>/gi, "\n"); return (d.textContent || "").split("\n").map((x) => x.replace(/[\s\u00a0]+/g, " ").trim()).filter((x, i, a) => x || (i && a[i - 1])).join("\n").trim(); };
-    const msgCard = mOn && m.attributes.subject ? `<div class="card smsgc"><h3>📬 ${dk ? "Ny besked i Aula" : "New message in Aula"}<em>${esc(m.attributes.sender || "")}</em></h3>
+    const msgCard = mOn && m.attributes.subject && !this._aulaMsgHidden(m) ? `<div class="card smsgc"><h3>📬 ${dk ? "Ny besked i Aula" : "New message in Aula"}<em>${esc(m.attributes.sender || "")}</em></h3>
       <div class="mname">${esc(m.attributes.subject)}</div><div class="mtext">${esc(clean(m.attributes.text)).slice(0, 700)}</div>
-      <div class="vbtn one"><a class="go" href="https://www.aula.dk" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>${dk ? "Åbn Aula" : "Open Aula"}</a></div></div>` : "";
+      <div class="vbtn" style="grid-template-columns:2fr 1fr"><a class="go" data-act="aulaopen" href="${esc(this._aulaHref())}" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>${dk ? "Åbn Aula" : "Open Aula"}</a><button data-act="aulahide"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${dk ? "Skjul" : "Hide"}</button></div>
+      ${this._aulaPhone() && Number(localStorage.getItem("dp_aula_taps") || 0) < 2 ? `<div style="font-size:12px;color:var(--dp-muted,#9aa3b2);margin:6px 2px 0;line-height:1.35">${dk
+        ? "Første gang beder Android dig give Home Assistant lov til at \u201cvise over andre apps\u201d. Slå det til for Home Assistant, og tryk igen."
+        : "The first time, Android asks you to let Home Assistant \u201cdisplay over other apps\u201d. Turn it on for Home Assistant and tap again."}</div>` : ""}</div>` : "";
     const days = [0]; for (let o = 1; days.length < 5 && o < 14; o++) { const x = new Date(); x.setDate(x.getDate() + o); if (x.getDay() % 6) days.push(o); }
     const tabs = days.map((o) => `<button class="${o === off ? "on" : ""}" data-act="scday" data-id="${o}">${esc(dayName(o))}</button>`).join("");
     const kid = (k) => {
@@ -2117,6 +2147,19 @@ class DashPilotCard extends HTMLElement {
       }
       const el = ev.target.closest("[data-act]"); if (!el) return;
       const a = el.dataset.act, id = el.dataset.id;
+      if (a === "aulahide") {
+        const sc = this._school(), m = sc?.msg ? this._st(sc.msg) : null;
+        try { localStorage.setItem("dp_aula_msg_hidden", this._aulaMsgKey(m)); } catch (e) { /* private mode */ }
+        this._sig = null; this._render();
+        return;
+      }
+      if (a === "aulaopen" && this._aulaPhone()) {  // the Aula app on this Android phone through the Home Assistant app
+        ev.preventDefault();
+        try { localStorage.setItem("dp_aula_taps", String(Number(localStorage.getItem("dp_aula_taps") || 0) + 1)); } catch (e) { /* private mode */ }
+        this._sig = null; this._render();  // (the first-time note goes right away on the second tap)
+        this._h.callService("notify", this._aulaPhone(), { message: "command_launch_app", data: { package_name: "com.netcompany.aulanativeprivate" } });
+        return;
+      }
       if (a === "room") this._go(`${this._base()}/${id}`);
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
@@ -2163,6 +2206,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "emusic") { const m = { ...(this._draft.music || {}) }; m.off = !m.off; this._draft.music = m; this._sig = null; this._render(); }
       else if (a === "scday") { this._scDay = Number(id) || 0; this._sig = null; this._render(); }
       else if (a === "eschool") { const sc = { ...(this._draft.school || {}) }; sc.off = !sc.off; this._draft.school = sc; this._sig = null; this._render(); }
+      else if (a === "eaulasc") { const sc = { ...(this._draft.school || {}) }; sc.shortcut = !sc.shortcut; this._draft.school = sc; this._sig = null; this._render(); }
       else if (a === "ekid") { const sc = { ...(this._draft.school || {}) }, hid = new Set(sc.hide || []); hid.has(id) ? hid.delete(id) : hid.add(id); sc.hide = [...hid]; this._draft.school = sc; this._sig = null; this._render(); }
       else if (a === "meal") this._savePrefs({ meal_plan: id });
       else if (a === "mealedit") { this._mealEdit = !this._mealEdit; this._sig = null; this._render(); }

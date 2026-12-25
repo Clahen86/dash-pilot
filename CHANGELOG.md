@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.36.0 – 2026-12-25
+- School: "Open Aula" opens the Aula app on Android (through the Home Assistant app - the first time Android asks to let it display over other apps). On iPhone you can use your own "Aula" shortcut (Edit → School)
+- School: "Hide" on a new Aula message hides it on this device until the next one comes
+
 ## 0.35.0 – 2026-12-25
 - Edit mode: pick the Energy Pilot card's design (Standard, Future, Realistic, Nature) and show or hide its power price
 
