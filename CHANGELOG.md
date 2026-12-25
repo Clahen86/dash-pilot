@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.35.0 – 2026-12-25
+- Edit mode: pick the Energy Pilot card's design (Standard, Future, Realistic, Nature) and show or hide its power price
+
 ## 0.34.1 – 2026-12-25
 - The Energy Pilot card shows the power price in its corner (turn off with `ep_price: false`)
 

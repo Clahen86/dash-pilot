@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.34.1";
+const VERSION = "0.35.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -896,6 +896,10 @@ class DashPilotCard extends HTMLElement {
       <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Horisont", "Horizon"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
+      ${this._epCard() ? (() => { const ep = d.ep || {}, cur = ep.design || this._c.ep_design || "future", pr = ep.price ?? this._c.ep_price;
+        return `<div class="sec"><span>Energy Pilot</span></div><div class="chips ppick">${[["standard", "Standard", "Standard"], ["future", "Fremtid", "Future"], ["realistic", "Realistisk", "Realistic"], ["nature", "Natur", "Nature"]]
+          .map(([k, a, b]) => `<button class="${cur === k ? "on" : ""}" data-act="eepd" data-id="${k}">${dk ? a : b}</button>`).join("")}
+          <button class="${pr === false ? "" : "on"}" data-act="eepp">${pr === false ? (dk ? "Elpris skjult" : "Price hidden") : (dk ? "Vis elprisen" : "Show the price")}</button></div>`; })() : ""}
       ${this._home.rooms.some((r) => r.media.length) ? `<div class="sec"><span>${dk ? "Musik" : "Music"}</span></div><div class="chips ppick"><button class="${d.music?.off ? "" : "on"}" data-act="emusic">${d.music?.off ? (dk ? "Musik er slået fra" : "Music is off") : (dk ? "Vis musik" : "Show music")}</button></div>` : ""}
       ${(() => { const a = this._aula(); if (!a) return ""; const sc = d.school || {}, hid = sc.hide || [];
         return `<div class="sec"><span>${dk ? "Skole (Aula)" : "School (Aula)"}</span></div>
@@ -910,7 +914,8 @@ class DashPilotCard extends HTMLElement {
   _startEdit() {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
-      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})) };
+      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})),
+      ep: JSON.parse(JSON.stringify(L.ep || {})) };
     this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
     this._designAtEdit = this._c.design;
@@ -920,7 +925,8 @@ class DashPilotCard extends HTMLElement {
     const path = this._dashPath();
     const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
     const school = d.school && (d.school.off || (d.school.hide || []).length) ? { ...(d.school.off ? { off: true } : {}), ...((d.school.hide || []).length ? { hide: d.school.hide } : {}) } : null;
-    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}) };
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}),
+      ...(d.ep && Object.keys(d.ep).length ? { ep: d.ep } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
       if (!cfg?.strategy) throw new Error("not a Dash Pilot dashboard");
@@ -1871,7 +1877,7 @@ class DashPilotCard extends HTMLElement {
   _mountEp() {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
-    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future", price: this._c.ep_price !== false }, "ep");
+    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.layout?.ep?.design || this._c.ep_design || "future", price: (this._c.layout?.ep?.price ?? this._c.ep_price) !== false }, "ep");
     for (const s of this.shadowRoot.querySelectorAll(".uc[data-keep]")) this._ucMount(s);
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]:not(.uc)"))
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
@@ -1883,7 +1889,9 @@ class DashPilotCard extends HTMLElement {
     if (!slot.firstElementChild && hs[hk] && !slot.style.minHeight) slot.style.minHeight = hs[hk] + "px";
     if (!customElements.get(tag)) { DashPilotCard._whenDefined(tag); return; }
     let el = this._emb[key];
-    if (!el) { el = this._emb[key] = document.createElement(tag); try { el.setConfig(cfg); } catch (e) { /* older card */ } }
+    const sig = JSON.stringify(cfg);
+    if (!el) el = this._emb[key] = document.createElement(tag);
+    if (el._dpCfg !== sig) { el._dpCfg = sig; try { el.setConfig(cfg); } catch (e) { /* older card */ } }  // (a new design picked)
     if (el.parentElement !== slot) { slot.appendChild(el); el.dataset.dpH = hk; DashPilotCard._sizeObs().observe(el); }
     el.hass = this._h;
     // Glow Pilot's "shadow mode / Glow Pilot controls" note doesn't belong on a dashboard; an adopted sheet
@@ -2129,6 +2137,9 @@ class DashPilotCard extends HTMLElement {
       else if (a === "ucpick") { const x = this._scan?.[+el.dataset.i]; if (x) (this._draft.cards[this._ucFor] = this._draft.cards[this._ucFor] || []).push(JSON.parse(JSON.stringify(x.cfg))); this._ucPick = false; this._sig = null; this._render(); }
       else if (a === "ucdel") { this._draft.cards[this._ucFor]?.splice(+el.dataset.i, 1); this._sig = null; this._render(); }
       else if (a === "ucup") { const l = this._draft.cards[this._ucFor], i = +el.dataset.i; if (l && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]]; this._sig = null; this._render(); }
+      else if (a === "eepd") { this._draft.ep = { ...(this._draft.ep || {}), design: id }; this._sig = null; this._render(); }
+      else if (a === "eepp") { const ep = this._draft.ep || {}; const on = (ep.price ?? this._c.ep_price) !== false;
+        this._draft.ep = { ...ep, price: !on }; this._sig = null; this._render(); }
       else if (a === "edesign") { this._draft.design = id; this._c = { ...this._c, design: id }; this._sig = null; this._render(); }
       else if (a === "ehide") { const H = new Set(this._draft.hidden); H.has(id) ? H.delete(id) : H.add(id); this._draft.hidden = [...H]; this._sig = null; this._render(); }
       else if (a === "estyle") { this._styleFor = id || null; this._sig = null; this._render(); }
