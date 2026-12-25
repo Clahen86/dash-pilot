@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.34.0";
+const VERSION = "0.34.1";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1871,7 +1871,7 @@ class DashPilotCard extends HTMLElement {
   _mountEp() {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
-    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future" }, "ep");
+    if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.ep_design || "future", price: this._c.ep_price !== false }, "ep");
     for (const s of this.shadowRoot.querySelectorAll(".uc[data-keep]")) this._ucMount(s);
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]:not(.uc)"))
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);

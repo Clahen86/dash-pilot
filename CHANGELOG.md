@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.34.1 – 2026-12-25
+- The Energy Pilot card shows the power price in its corner (turn off with `ep_price: false`)
+
 ## 0.34.0 – 2026-12-24
 - Music: the room tiles show what plays there, in the colour of its cover, with a pause button
 - The room page has a player in Music Assistant's style: the cover's colour, time line, shuffle, previous, pause, next, repeat, volume, "Also play in" and what comes next
