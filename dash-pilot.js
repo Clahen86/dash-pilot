@@ -1431,7 +1431,7 @@ class DashPilotCard extends HTMLElement {
       if (days == null || days < 0) continue;
       out.push({ id: st.entity_id, name: a.friendly_name || st.entity_id, days, dev: h.entities?.[st.entity_id]?.device_id || plat });
     }
-    // "Affalddk Motelvej 13 Rest & Madaffald" -> "Rest & Madaffald": the words every name of the same pickup service
+    // "Affalddk Skolevej 1 Rest & Madaffald" -> "Rest & Madaffald": the words every name of the same pickup service
     // starts with go (its address too)
     const groups = {};
     for (const x of out) (groups[x.dev || "-"] = groups[x.dev || "-"] || []).push(x);
@@ -1618,7 +1618,7 @@ class DashPilotCard extends HTMLElement {
       <div class="list">${ep ? "" : rows.join("")}</div>
       <div class="slot">${dock.length && !this._epCard() ? `<div class="dock">${dock.map(([v, l]) => `<div><b>${esc(v)}</b>${esc(l)}</div>`).join("")}</div>` : ""}</div></div>`;
   }
-  // ---- robot vacuums, the way Motelvej ny draws them: the robot, its battery, the map of the house, rooms to pick ----
+  // ---- robot vacuums, the way a well-made robot dashboard draws them: the robot, its battery, the map of the house, rooms to pick ----
   _vacParts(v) {
     const h = this._h, dev = h.entities?.[v]?.device_id, p = v.split(".")[1];
     const sib = Object.keys(h.entities || {}).filter((id) => dev && h.entities[id].device_id === dev && id !== v);
