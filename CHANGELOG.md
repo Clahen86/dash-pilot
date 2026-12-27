@@ -6,6 +6,12 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.38.0 – 2026-12-27
+- The Cameras page is new: every camera at the top in a grid with its latest picture and when it last saw motion. Doorbells come first
+- Tap a camera to watch it live on the page. Swipe or use the arrows for the next camera. Live stops when you close it, leave the page, switch app or after the camera's live time, so a battery camera is only awake while you watch
+- The pictures are the ones the camera already took - the page never wakes a camera to take a new one
+- Under the grid: cameras with a low battery or offline (nothing shows when all is well), a package waiting, who is home and the latest visits
+
 ## 0.37.0 – 2026-12-27
 - Cameras (EufyNest): for an hour after someone comes, the home page shows one small line - the time, who it was, the camera and a small picture. An unknown person shows in yellow. Tap it to open the visit in EufyNest
 - New Cameras page next to Energy: EufyNest's own card with the latest visits and live buttons (or a simple list of the visits without it)

@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.37.0";
+const VERSION = "0.38.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -125,7 +125,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", food: "Mad", tonight: "I aften", recipe: "Se opskrift", perPerson: "pr. person", pers: "pers.", machinesT: "Maskiner", cams: "Kameraer", camNone: "Ingen besøg endnu.", camUnk: (n) => n > 1 ? `${n} ukendte personer` : "Ukendt person", camMotion: "Bevægelse", camPkg: "Pakke", camMaybe: "måske", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", food: "Mad", tonight: "I aften", recipe: "Se opskrift", perPerson: "pr. person", pers: "pers.", machinesT: "Maskiner", cams: "Kameraer", camNone: "Ingen besøg endnu.", camUnk: (n) => n > 1 ? `${n} ukendte personer` : "Ukendt person", camMotion: "Bevægelse", camPkg: "Pakke", camOffline: "offline", camSeen: (t) => `bevægelse ${t}`, camLiveT: "Live", camAgain: "Se live igen", camHint: "Live kører kun, mens du kigger. Swipe for næste kamera.", camSig: { none: "intet signal", weak: "svagt signal" }, camNoPkg: "Ingen pakker", camSince: (t) => `siden ${t}`, camVisits: "Seneste besøg", camNoCams: "Ingen kameraer fundet.", camMaybe: "måske", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -136,7 +136,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", cams: "Cameras", camNone: "No visits yet.", camUnk: (n) => n > 1 ? `${n} unknown people` : "Unknown person", camMotion: "Motion", camPkg: "Package", camMaybe: "maybe", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", cams: "Cameras", camNone: "No visits yet.", camUnk: (n) => n > 1 ? `${n} unknown people` : "Unknown person", camMotion: "Motion", camPkg: "Package", camOffline: "offline", camSeen: (t) => `motion ${t}`, camLiveT: "Live", camAgain: "Watch live again", camHint: "Live runs only while you watch. Swipe for the next camera.", camSig: { none: "no signal", weak: "weak signal" }, camNoPkg: "No packages", camSince: (t) => `since ${t}`, camVisits: "Latest visits", camNoCams: "No cameras found.", camMaybe: "maybe", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 // ---------- Opdag: the family of apps, gently ----------
@@ -452,7 +452,7 @@ const ICONS = ["mdi:sofa-outline", "mdi:bed-outline", "mdi:bed-king-outline", "m
 // ---------- the card ----------
 class DashPilotCard extends HTMLElement {
   // Opened: the page is shown first, the aurora and the weather start half a second after (a calm first moment)
-  connectedCallback() { if (!DashPilotCard._opened) { DashPilotCard._opened = true; DashPilotCard._quiet(500); } DashPilotCard._all.add(this); DashPilotCard._watchScroll(); requestAnimationFrame(() => this._wx?.go()); setTimeout(() => this._wx?.go(true), 600); }
+  connectedCallback() { this._camWatch(); if (!DashPilotCard._opened) { DashPilotCard._opened = true; DashPilotCard._quiet(500); } DashPilotCard._all.add(this); DashPilotCard._watchScroll(); requestAnimationFrame(() => this._wx?.go()); setTimeout(() => this._wx?.go(true), 600); }
   // A sensor changing (a temperature every few seconds somewhere in the house) draws the page again - never in the
   // middle of a scroll or a swipe (it made scrolling stutter), and at most about once a second. What the user taps is
   // drawn at once (those call _render directly).
@@ -519,7 +519,20 @@ class DashPilotCard extends HTMLElement {
       requestAnimationFrame(() => { if (this._pending) this._render(); });
     }, wait);
   }
-  disconnectedCallback() { DashPilotCard._all.delete(this); }
+  // live stops when the phone hides the page or another page of the dashboard opens
+  _camWatch() {
+    if (this._camOff || this._c?.mode !== "cams") return;
+    this._camOff = () => {
+      if (!this._camLive && !this._liveEl) return;
+      if (document.visibilityState === "hidden" || !location.pathname.replace(/\/$/, "").endsWith("/kameraer")) { this._camDrop(); this._camEnded = null; this._sig = null; this._render(); }
+    };
+    document.addEventListener("visibilitychange", this._camOff); window.addEventListener("location-changed", this._camOff); window.addEventListener("popstate", this._camOff);
+  }
+  disconnectedCallback() {
+    DashPilotCard._all.delete(this);
+    if (this._camLive || this._liveEl || this._camEnded) { this._camDrop(); this._camEnded = null; this._sig = null; }  // no camera keeps streaming off the screen
+    if (this._camOff) { document.removeEventListener("visibilitychange", this._camOff); window.removeEventListener("location-changed", this._camOff); window.removeEventListener("popstate", this._camOff); this._camOff = null; }
+  }
   setConfig(c) {
     this._c = { mode: "home", ...c, design: designKey(c.design) };
     if (!this.shadowRoot) { this.attachShadow({ mode: "open" }); this._wire(); }
@@ -545,6 +558,7 @@ class DashPilotCard extends HTMLElement {
     for (const r of this._home.rooms) [...r.lights, ...r.temp, ...r.hum, ...r.co2, ...r.occ, ...r.climate, ...r.media, ...r.covers, r.mood].forEach((x) => x && ids.add(x));
     for (const m of this._home.mowers || []) { ids.add(m); const b = this._mowParts(m).batteryId; if (b) ids.add(b); }
     for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || id.startsWith("sensor.eufynest_") || /_status$/.test(id)) ids.add(id);
+    if (this._c.mode === "cams") for (const id of Object.keys(this._h.states)) if (id.startsWith("camera.") || (id.startsWith("binary_sensor.") && /pakke|package/.test(id))) ids.add(id);
     for (const [id, e] of Object.entries(this._h.entities || {})) if (e.platform === "aula" && !id.startsWith("calendar.")) ids.add(id);
     const minute = new Date().getMinutes();
     return minute + "|" + [...ids].map((id) => { const s = this._h.states[id]; return s ? s.last_updated : ""; }).join("|");
@@ -1222,15 +1236,94 @@ class DashPilotCard extends HTMLElement {
     return `<button class="camline ${unk ? "unk" : ""}" data-act="camgo" data-path="${esc(a.open_url || "")}"><span class="cic">${ic}</span><b>${esc(this._hm(at))}</b>
       <span class="ctx"><em>${esc(this._camWho(a))}</em>${cam ? ` · ${esc(cam)}` : ""}</span>${a.picture ? `<i style="background-image:url('${esc(String(a.picture).replace(/'/g, "%27"))}')"></i>` : ""}</button>`;
   }
-  // Kameraer: EufyNest's own card when it is there, else the last visits from sensor.eufynest_visits
+  // Kameraer: every camera's last picture in a grid (the stored picture - never a snapshot that wakes a battery camera),
+  // live only while one is open, and under it the visits, who is home, a package and cameras that need a hand
+  _cams() {
+    const h = this._h;
+    return Object.keys(h.states).filter((id) => id.startsWith("camera.") && !h.entities?.[id]?.hidden).map((id) => {
+      const s = h.states[id], a = s.attributes, door = !!a.doorbell || /doorbell|ringeklokke|d(ø|oe)rklokke/i.test(id + " " + (a.friendly_name || ""));
+      return { id, s, a, door, name: a.friendly_name || id, off: ["unavailable", "unknown"].includes(s.state) };
+    }).sort((x, y) => (x.off - y.off) || (y.door - x.door) || x.name.localeCompare(y.name, this._h.locale?.language || "da"));
+  }
+  _when(ms) {
+    const d0 = new Date().setHours(0, 0, 0, 0);
+    return ms >= d0 ? this._hm(ms) : `${new Date(ms).toLocaleDateString(this._h.locale?.language || "da", { day: "numeric", month: "short" })} ${this._hm(ms)}`;
+  }
+  _camAt(v) { if (v == null || v === "") return null; const n = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); return Number.isFinite(n) ? n : null; }
+  // ---- live: one stream at a time, only while it is on the screen ----
+  _camOpen(id) {
+    if (this._camLive === id) return;
+    this._camDrop(); this._camLive = id; this._camEnded = null;
+    const max = num(this._st(id)?.attributes?.live_max) || 120;  // (a battery camera: the stream ends by itself after a while)
+    clearTimeout(this._liveT); this._liveT = setTimeout(() => { if (this._camLive === id) { this._camDrop(); this._camEnded = id; this._sig = null; this._render(); } }, max * 1000);
+    this._sig = null; this._render();
+    this.shadowRoot.querySelector(".camtop")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }
+  // the stream element out of the page: Home Assistant's player stops WebRTC/HLS when it leaves the document
+  _camDrop() { clearTimeout(this._liveT); this._camLive = null; if (this._liveEl) { this._liveEl.el.remove(); this._liveEl = null; } }
+  _camClose() { const was = this._camLive || this._camEnded; this._camDrop(); this._camEnded = null; if (was) { this._sig = null; this._render(); } }
+  _camStep(d) { const cs = this._cams(), cur = this._camLive || this._camEnded, i = cs.findIndex((c) => c.id === cur); if (cs.length < 2 || i < 0) return; this._camOpen(cs[(i + d + cs.length) % cs.length].id); }
+  async _camMount() {
+    const id = this._camLive, slot = this.shadowRoot.querySelector(".camlive[data-keep]");
+    if (!id || !slot || this._c.mode !== "cams") { if (this._liveEl) this._camDrop(); return; }
+    if (this._liveEl && this._liveEl.id !== id) { this._liveEl.el.remove(); this._liveEl = null; }
+    if (!this._liveEl) {
+      const L = (this._liveEl = { id, el: null });
+      let el = null;
+      if (customElements.get("ha-camera-stream")) { el = document.createElement("ha-camera-stream"); el.muted = true; el.controls = true; el.allowExoPlayer = true; el.stateObj = this._st(id); }
+      else {  // Home Assistant loads its player late: its own picture card in live mode brings it along
+        try { const hp = await window.loadCardHelpers?.(); el = hp?.createCardElement({ type: "picture-entity", entity: id, camera_view: "live", show_name: false, show_state: false, tap_action: { action: "none" }, hold_action: { action: "none" } }); } catch (e) { el = null; }
+      }
+      if (this._liveEl !== L || this._camLive !== id || !el) { el?.remove(); if (this._liveEl === L) this._liveEl = null; return; }  // closed while it loaded
+      L.el = el;
+    }
+    const el = this._liveEl.el; if (!el) return;
+    const now = this.shadowRoot.querySelector(".camlive[data-keep]");
+    if (!now) { this._camDrop(); return; }
+    if (el.parentElement !== now) now.appendChild(el);
+    el.hass = this._h;
+  }
   _camsHtml() {
-    const t = this.t, h = this._h;
-    if (hasCard("eufynest-card")) return `<div class="wrap cams-p">${this._header(t.cams)}<div class="camemb" data-keep data-key="cams" style="${tokenStyle(this._c.design)}"></div></div>`;
-    const vs = (this._st("sensor.eufynest_visits")?.attributes?.visits || []).slice(0, 10), d0 = new Date().setHours(0, 0, 0, 0);
-    const when = (ms) => ms >= d0 ? this._hm(ms) : `${new Date(ms).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" })} ${this._hm(ms)}`;
+    const t = this.t, h = this._h, dk = da(h), cs = this._cams();
+    if (this._camLive && !cs.some((c) => c.id === this._camLive)) this._camDrop();
+    const cur = cs.find((c) => c.id === (this._camLive || this._camEnded));
+    const pic = (c) => c.a.entity_picture && !c.off ? `background-image:url('${esc(String(c.a.entity_picture).replace(/'/g, "%27"))}')` : "";
+    const motion = (c) => { const at = this._camAt(c.a.last_event_at); return at ? this._when(at) : ""; };
+    const tile = (c) => `<button class="camt ${c.off ? "off" : ""} ${cur?.id === c.id ? "sel" : ""}" data-act="camopen" data-id="${esc(c.id)}" style="${pic(c)}">
+      ${c.off ? `<span class="camoff"><ha-icon icon="mdi:cctv-off"></ha-icon></span>` : `<span class="camplay"><ha-icon icon="mdi:play"></ha-icon></span>`}
+      <span class="camn"><b>${c.door ? "🔔 " : ""}${esc(c.name)}</b>${c.off ? `<small>${t.camOffline}</small>` : motion(c) ? `<small>${esc(t.camSeen(motion(c)))}</small>` : ""}</span></button>`;
+    const top = cur ? `<div class="camtop"><div class="camhd"><b>${esc(cur.name)}</b>${this._camLive ? `<span class="camlv">● ${t.camLiveT}</span>` : ""}
+        ${cs.length > 1 ? `<button data-act="camstep" data-id="-1" aria-label="${dk ? "Forrige" : "Previous"}"><ha-icon icon="mdi:chevron-left"></ha-icon></button><button data-act="camstep" data-id="1" aria-label="${dk ? "Næste" : "Next"}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}
+        <button data-act="camclose" aria-label="${dk ? "Luk" : "Close"}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      ${this._camLive ? `<div class="camlive" data-keep data-key="live:${esc(cur.id)}" style="${pic(cur)}"></div>`
+        : `<button class="camlive ended" data-act="camopen" data-id="${esc(cur.id)}" style="${pic(cur)}"><span><ha-icon icon="mdi:play"></ha-icon>${t.camAgain}</span></button>`}
+      <div class="mdesc">${t.camHint}</div></div>` : "";
+    // cameras that need a hand: a low battery or offline - quiet otherwise
+    const sig = (c) => { const e = h.entities?.[c.id], dev = e?.device_id; if (!dev) return null;
+      const sid = Object.keys(h.entities).find((x) => x.startsWith("sensor.") && h.entities[x].device_id === dev && (h.entities[x].translation_key === "signal" || /_signal$/.test(x)));
+      const v = sid && h.states[sid]?.state; return ["none", "weak"].includes(v) ? v : null; };
+    const alerts = cs.map((c) => { const b = num(c.a.battery), sg = sig(c);
+      if (c.off) return `<span class="camchip bad"><ha-icon icon="mdi:cctv-off"></ha-icon>${esc(c.name)} · ${t.camOffline}</span>`;
+      if (c.a.battery_powered !== false && b != null && b < 20) return `<span class="camchip warn"><ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>${esc(c.name)} · ${Math.round(b)} %${sg ? ` · ${t.camSig[sg]}` : ""}</span>`;
+      return ""; }).filter(Boolean);
+    // packages: EufyNest's "package" sensor per camera
+    const pk = Object.keys(h.states).filter((id) => id.startsWith("binary_sensor.") && (h.entities?.[id]?.translation_key === "package" || (h.entities?.[id]?.platform === "eufy_nest" && /pakke|package/.test(id))));
+    const pkOn = pk.filter((id) => h.states[id].state === "on");
+    const pkg = pk.length ? `<div class="camline pkg ${pkOn.length ? "unk" : "quiet"}"><span class="cic">📦</span><span class="ctx"><em>${pkOn.length
+      ? pkOn.map((id) => esc(h.states[id].attributes.friendly_name || id)).join(", ") : t.camNoPkg}</em>${pkOn.length ? ` · ${esc(t.camSince(this._when(Date.parse(h.states[pkOn[0]].last_changed))))}` : ""}</span></div>` : "";
+    const home = this._people().filter((p) => p.home);
+    const who = home.length ? `<div class="camhome"><small>${t.homeTxt}</small>${home.map((p) => `<span class="cav" title="${esc(p.name)}" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span>`).join("")}<span class="camhn">${esc(home.map((p) => p.name.split(" ")[0]).join(", "))}</span></div>` : "";
+    const vs = (this._st("sensor.eufynest_visits")?.attributes?.visits || []).slice(0, 8);
     const row = (v) => `<button class="camrow ${num(v.unknown) ? "unk" : ""}" data-act="camgo" data-path="${esc(v.open_url || "")}">${v.picture ? `<i style="background-image:url('${esc(String(v.picture).replace(/'/g, "%27"))}')"></i>` : "<i></i>"}
-      <span><b>${esc(v.start ? when(v.start) : "")}</b><em>${esc(this._camWho(v))}</em><small>${(v.cameras || []).map(esc).join(" → ")}</small></span></button>`;
-    return `<div class="wrap cams-p">${this._header(t.cams)}${vs.length ? `<div class="card camlist">${vs.map(row).join("")}</div>` : `<div class="empty">${esc(t.camNone)}</div>`}</div>`;
+      <span><b>${esc(v.start ? this._when(v.start) : "")}</b><em>${esc(this._camWho(v))}</em><small>${(v.cameras || []).map(esc).join(" › ")}</small></span></button>`;
+    const visits = hasCard("eufynest-card") && this._appCards() ? `<div class="camemb" data-keep data-key="cams" style="${tokenStyle(this._c.design)}"></div>`
+      : vs.length ? `<div class="sec"><span>${t.camVisits}</span></div><div class="card camlist">${vs.map(row).join("")}</div>` : "";
+    return `<div class="wrap cams-p">${this._header(t.cams)}
+      ${top}
+      ${cs.length ? `<div class="camgrid">${cs.map(tile).join("")}</div>` : `<div class="empty">${t.camNoCams}</div>`}
+      ${alerts.length ? `<div class="camchips">${alerts.join("")}</div>` : ""}
+      ${pkg}${who}${visits}
+      ${!vs.length && !hasCard("eufynest-card") && !cs.length ? `<div class="empty">${esc(t.camNone)}</div>` : ""}</div>`;
   }
   // ---- Skole (Aula): found by itself from the Aula integration's own entities - nothing shows without it ----
   // "Open Aula": the Aula app where it can be opened, else aula.dk. Android (the Home Assistant app): the app can't
@@ -1943,6 +2036,7 @@ class DashPilotCard extends HTMLElement {
     if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.layout?.ep?.design || this._c.ep_design || "future", price: (this._c.layout?.ep?.price ?? this._c.ep_price) !== false }, "ep");
     const cam = this.shadowRoot.querySelector(".camemb[data-keep]");
     if (cam) this._embed(cam, "eufynest-card", { type: "custom:eufynest-card", view: "full" }, "cams");
+    if (this._camLive || this._liveEl) this._camMount();
     for (const s of this.shadowRoot.querySelectorAll(".uc[data-keep]")) this._ucMount(s);
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]:not(.uc)"))
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
@@ -2159,6 +2253,7 @@ class DashPilotCard extends HTMLElement {
     if (!mounted) { style ? this.shadowRoot.prepend(style, box) : this.shadowRoot.prepend(box); this._box = box; }
     else morph(this._box, box);
     this._mountEp();
+    if (this._c.mode === "cams") this._camWatch();
     this._aurSync();
     const cv = this._box.querySelector(".wxc");
     if (cv !== this._wxEl) { this._wx?.stop(); this._wxEl = cv; this._wx = cv ? new WeatherCanvas(cv, cv.dataset.kind) : null; }
@@ -2168,6 +2263,13 @@ class DashPilotCard extends HTMLElement {
   }
 
   _wire() {
+    // the live camera: a swipe sideways shows the next one
+    this.shadowRoot.addEventListener("touchstart", (ev) => { const t = ev.touches[0]; this._camSw = ev.target.closest?.(".camtop") && t ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+    this.shadowRoot.addEventListener("touchend", (ev) => {
+      const a = this._camSw, t = ev.changedTouches[0]; this._camSw = null; if (!a || !t) return;
+      const dx = t.clientX - a.x, dy = t.clientY - a.y;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) this._camStep(dx < 0 ? 1 : -1);
+    }, { passive: true });
     // any touch: awake again, and the two quiet minutes start over
     const wake = (ev) => { if (this._idle) { this._idle = false; this._sig = null; this._render(); ev?.preventDefault?.(); ev?.stopPropagation?.(); } this._idleArm(); };
     this.shadowRoot.addEventListener("pointerdown", wake, true);
@@ -2206,6 +2308,9 @@ class DashPilotCard extends HTMLElement {
       else if (a === "lfx") this._call("light", "turn_on", { entity_id: id, effect: el.dataset.e });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
+      else if (a === "camopen") this._camOpen(id);
+      else if (a === "camclose") this._camClose();
+      else if (a === "camstep") this._camStep(Number(id));
       else if (a === "camgo") this._go(el.dataset.path || `${this._base()}/kameraer`);
       else if (a === "ecams") { const c = { ...(this._draft.cams || {}) }; c.off = !c.off; this._draft.cams = c; this._sig = null; this._render(); }
       else if (a === "edit") this._startEdit();
@@ -2483,9 +2588,37 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .camline.unk{background:color-mix(in srgb,#ff9f0a 18%,var(--card));border-color:color-mix(in srgb,#ff9f0a 45%,transparent)}
 .camline.unk em,.camrow.unk em{color:#ffb340;font-weight:600}
 .camlist{padding:6px}.camrow{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:16px;text-align:left;color:inherit;font:inherit;cursor:pointer}
-.camrow+.camrow{border-top:1px solid var(--line)}.camrow i{width:72px;height:48px;border-radius:11px}.camrow span{min-width:0;flex:1}
+.camrow+.camrow{border-top:1px solid var(--line);border-radius:0}.camrow i{width:72px;height:48px;border-radius:11px}.camrow span{min-width:0;flex:1}
 .camrow b{font-variant-numeric:tabular-nums;font-size:13px;opacity:.75}.camrow em{display:block;font-style:normal;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .camrow small{display:block;font-size:12px;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+@media (min-width:700px){.camgrid{grid-template-columns:repeat(3,1fr)}}
+.camt{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#14121f center/cover no-repeat;color:#fff;padding:0;cursor:pointer;text-align:left;font:inherit}
+.camt::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.72))}
+.camt.sel{outline:2px solid var(--fg);outline-offset:2px}.camt.off{filter:grayscale(1);opacity:.6}
+.camn{position:absolute;left:10px;right:10px;bottom:7px;z-index:1;min-width:0}.camn b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camn small{display:block;font-size:10.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camplay,.camoff{position:absolute;top:8px;right:8px;z-index:1;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.45);backdrop-filter:blur(6px)}
+.camplay ha-icon,.camoff ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
+.camtop{margin:0 0 14px;padding:10px;border-radius:24px;background:var(--card);border:1px solid var(--line)}
+.camhd{display:flex;align-items:center;gap:6px;margin:0 2px 8px}.camhd b{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camhd button{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);color:inherit;flex:none}
+.camlv{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ff5a5a;padding:3px 8px;border-radius:10px;background:color-mix(in srgb,#ff5a5a 16%,transparent)}
+.camlive{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000 center/cover no-repeat;position:relative;touch-action:pan-y}
+.camlive>*{display:block;width:100%;height:100%}.camlive>* ha-card{border-radius:0;background:none;border:0}
+.camlive.ended{display:grid;place-items:center;color:#fff;font:inherit;cursor:pointer;padding:0;border:0}
+.camlive.ended span{display:flex;align-items:center;gap:6px;padding:8px 14px;border-radius:18px;background:rgba(0,0,0,.55);font-weight:600;font-size:13.5px}
+.camtop .mdesc{margin:8px 4px 0;font-size:11.5px;opacity:.6}
+.camchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.camchip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:12px}
+.camchip ha-icon{--mdc-icon-size:15px;width:15px;height:15px}.camchip.warn{background:color-mix(in srgb,#ff9f0a 18%,transparent);color:#ffb340}.camchip.bad{background:color-mix(in srgb,#ff5a5a 16%,transparent);color:#ff7a7a}
+.camline.pkg{cursor:default;padding:9px 12px}.camline.quiet{opacity:.7}
+.camhome{display:flex;align-items:center;gap:6px;margin:0 2px 14px;font-size:13px}.camhome small{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;opacity:.65;margin-right:4px}
+.camhome .cav{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:rgba(255,255,255,.1) center/cover;border:2px solid #7dffcf;flex:none}
+.camhn{opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.d-paper .camtop,.d-paper .camline{background:#fff;border:2px solid #000}.d-paper .camhd button{background:#000;color:#fff}.d-paper .camt{border:2px solid #000}
+.d-paper .camchip.warn,.d-paper .camchip.bad,.d-paper .camlv{background:#000;color:#fff}.d-paper .camhome .cav{border-color:#000;background-color:#fff;color:#000}.d-paper .camline.unk em,.d-paper .camrow.unk em{color:#000;font-weight:700}
+.d-paper.sun-night .camt,.d-paper.sun-night .camlive{filter:invert(1)}
 .camemb{position:relative;margin-top:4px;border-radius:var(--dp-radius,26px);overflow:hidden;background:color-mix(in srgb,var(--bg,#05040b) 50%,transparent)}.camemb>*{display:block;height:max-content}
 .mopt{display:flex;align-items:center;gap:12px;width:100%;padding:10px;margin-top:8px;border-radius:16px;text-align:left;color:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mc,#7a5cff) 32%,transparent),transparent)}
 .mopt i{width:46px;height:46px}.mopt b{display:block;font-size:14px}.mopt small{display:block;font-size:12px;opacity:.7}
