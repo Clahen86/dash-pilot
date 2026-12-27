@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.36.0";
+const VERSION = "0.37.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -125,7 +125,7 @@ const T = {
     temp: "Temperatur", hum: "Fugt", target: "mål", up: "Op", down: "Ned", stop: "Stop", warm: "varm", cold: "kold",
     sun: "Sol", battery: "Batteri", price: "Pris nu", peopleHome: "hjemme", heating: "Varmer op", idle: "Holder temperaturen",
     cooling: "Køler", hvacOff: "Slukket", rest: "Kælder", nothing: "Ingen rum fundet. Tilføj områder i Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", food: "Mad", tonight: "I aften", recipe: "Se opskrift", perPerson: "pr. person", pers: "pers.", machinesT: "Maskiner", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
+    min: "min", lamps: (on, n) => `${on} af ${n} lamper`, more: "Mere", homeTxt: "Hjemme", away: "Ude", food: "Mad", tonight: "I aften", recipe: "Se opskrift", perPerson: "pr. person", pers: "pers.", machinesT: "Maskiner", cams: "Kameraer", camNone: "Ingen besøg endnu.", camUnk: (n) => n > 1 ? `${n} ukendte personer` : "Ukendt person", camMotion: "Bevægelse", camPkg: "Pakke", camMaybe: "måske", vac: { cleaning: "Gør rent", docked: "I dock", returning: "Kører hjem", paused: "Pause", idle: "Klar", error: "Fejl" }, start: "Start", pause: "Pause", dock: "Hjem", kinds: { curtain: "Gardin", vertical: "Lamelgardin", roller: "Rullegardin", venetian: "Persienne", shutter: "Skodde" }, tilt: "Vip", kindAsk: "Hvad slags er det?", dh: "Fjernvarme", supply: "Frem", ret: "Retur", cool: "Afkøling", power: "Effekt", flow: "Flow", coolGood: "God afkøling", coolLow: "Lav afkøling", vent: "Ventilation", level: "Niveau", filter: "Filter", days: (n) => `${n} dage tilbage`, outside: "Ude", left: "tilbage", energy: "Energi", priceNow: "Strøm nu",
   },
   en: {
     morning: "Good morning", day: "Good afternoon", evening: "Good evening", night: "Good night",
@@ -136,7 +136,7 @@ const T = {
     temp: "Temperature", hum: "Humidity", target: "target", up: "Up", down: "Down", stop: "Stop", warm: "warm", cold: "cool",
     sun: "Sun", battery: "Battery", price: "Price now", peopleHome: "home", heating: "Heating", idle: "Holding",
     cooling: "Cooling", hvacOff: "Off", rest: "Basement", nothing: "No rooms found. Add areas in Home Assistant.",
-    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
+    min: "min", lamps: (on, n) => `${on} of ${n} lamps`, more: "More", homeTxt: "Home", away: "Away", food: "Food", tonight: "Tonight", recipe: "See recipe", perPerson: "per person", pers: "people", machinesT: "Machines", cams: "Cameras", camNone: "No visits yet.", camUnk: (n) => n > 1 ? `${n} unknown people` : "Unknown person", camMotion: "Motion", camPkg: "Package", camMaybe: "maybe", vac: { cleaning: "Cleaning", docked: "Docked", returning: "Returning", paused: "Paused", idle: "Ready", error: "Error" }, start: "Start", pause: "Pause", dock: "Dock", kinds: { curtain: "Curtain", vertical: "Vertical blind", roller: "Roller blind", venetian: "Venetian blind", shutter: "Shutter" }, tilt: "Tilt", kindAsk: "What kind is it?", dh: "District heating", supply: "Supply", ret: "Return", cool: "Cooling", power: "Power", flow: "Flow", coolGood: "Good cooling", coolLow: "Low cooling", vent: "Ventilation", level: "Level", filter: "Filter", days: (n) => `${n} days left`, outside: "Outside", left: "left", energy: "Energy", priceNow: "Power now",
   },
 };
 // ---------- Opdag: the family of apps, gently ----------
@@ -544,7 +544,7 @@ class DashPilotCard extends HTMLElement {
     const ids = new Set(["sun.sun"]);
     for (const r of this._home.rooms) [...r.lights, ...r.temp, ...r.hum, ...r.co2, ...r.occ, ...r.climate, ...r.media, ...r.covers, r.mood].forEach((x) => x && ids.add(x));
     for (const m of this._home.mowers || []) { ids.add(m); const b = this._mowParts(m).batteryId; if (b) ids.add(b); }
-    for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || /_status$/.test(id)) ids.add(id);
+    for (const id of Object.keys(this._h.states)) if (id.startsWith("person.") || id.startsWith("weather.") || id.startsWith("sensor.energipilot") || id.startsWith("sensor.eufynest_") || /_status$/.test(id)) ids.add(id);
     for (const [id, e] of Object.entries(this._h.entities || {})) if (e.platform === "aula" && !id.startsWith("calendar.")) ids.add(id);
     const minute = new Date().getMinutes();
     return minute + "|" + [...ids].map((id) => { const s = this._h.states[id]; return s ? s.last_updated : ""; }).join("|");
@@ -808,6 +808,7 @@ class DashPilotCard extends HTMLElement {
     return `<div class="wrap home ${arr ? "arranging" : ""}"><div class="hl">${this._header()}
       <div class="say">${this._sentence()}</div>
       <div class="slot">${this._nowChips()}</div>
+      <div class="slot">${this._camLine()}</div>
       <div class="slot">${this._nowPlayingLine()}</div>
       <div class="slot">${["day", "evening"].includes(this._period()) ? this._mealLine() : ""}</div>
       <div class="slot">${this._agendaHtml()}</div>
@@ -844,7 +845,7 @@ class DashPilotCard extends HTMLElement {
   _ucEditHtml() {
     const h = this._h, dk = da(h), d = this._draft, pg = this._ucFor || "home";
     const pages = [["home", dk ? "Hjem" : "Home"], ["energy", dk ? "Energi" : "Energy"], ["lights", dk ? "Lys" : "Light"], ["heat", dk ? "Varme" : "Heating"],
-      ["machines", dk ? "Maskiner" : "Machines"], ["food", dk ? "Mad" : "Food"], ...this._home.rooms.map((r) => [r.id, (d.rooms[r.id]?.name || r.name)])];
+      ["machines", dk ? "Maskiner" : "Machines"], ["food", dk ? "Mad" : "Food"], ...(this._hasCams() ? [["cams", dk ? "Kameraer" : "Cameras"]] : []), ...this._home.rooms.map((r) => [r.id, (d.rooms[r.id]?.name || r.name)])];
     const mine = d.cards[pg] || [];
     return `<div class="sec"><span>${dk ? "Egne kort" : "Your own cards"}</span></div>
       <div class="ucbox"><select data-epage>${pages.map(([k, n]) => `<option value="${esc(k)}" ${k === pg ? "selected" : ""}>${esc(n)}${(d.cards[k] || []).length ? ` (${d.cards[k].length})` : ""}</option>`).join("")}</select>
@@ -901,6 +902,7 @@ class DashPilotCard extends HTMLElement {
           .map(([k, a, b]) => `<button class="${cur === k ? "on" : ""}" data-act="eepd" data-id="${k}">${dk ? a : b}</button>`).join("")}
           <button class="${pr === false ? "" : "on"}" data-act="eepp">${pr === false ? (dk ? "Elpris skjult" : "Price hidden") : (dk ? "Vis elprisen" : "Show the price")}</button></div>`; })() : ""}
       ${this._home.rooms.some((r) => r.media.length) ? `<div class="sec"><span>${dk ? "Musik" : "Music"}</span></div><div class="chips ppick"><button class="${d.music?.off ? "" : "on"}" data-act="emusic">${d.music?.off ? (dk ? "Musik er slået fra" : "Music is off") : (dk ? "Vis musik" : "Show music")}</button></div>` : ""}
+      ${this._hasCams() ? `<div class="sec"><span>${dk ? "Kameraer" : "Cameras"}</span></div><div class="chips ppick"><button class="${d.cams?.off ? "" : "on"}" data-act="ecams">${d.cams?.off ? (dk ? "Kameraer er slået fra" : "Cameras are off") : (dk ? "Vis kameraer" : "Show cameras")}</button></div>` : ""}
       ${(() => { const a = this._aula(); if (!a) return ""; const sc = d.school || {}, hid = sc.hide || [];
         return `<div class="sec"><span>${dk ? "Skole (Aula)" : "School (Aula)"}</span></div>
         <div class="chips ppick"><button class="${sc.off ? "" : "on"}" data-act="eschool">${sc.off ? (dk ? "Aula er slået fra" : "Aula is off") : (dk ? "Vis Aula" : "Show Aula")}</button>
@@ -916,7 +918,7 @@ class DashPilotCard extends HTMLElement {
   _startEdit() {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
-      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})),
+      people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})), cams: JSON.parse(JSON.stringify(L.cams || {})),
       ep: JSON.parse(JSON.stringify(L.ep || {})) };
     this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
@@ -927,7 +929,7 @@ class DashPilotCard extends HTMLElement {
     const path = this._dashPath();
     const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
     const school = d.school && (d.school.off || (d.school.hide || []).length) ? { ...(d.school.off ? { off: true } : {}), ...((d.school.hide || []).length ? { hide: d.school.hide } : {}) } : null;
-    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}),
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}), ...(d.cams?.off ? { cams: { off: true } } : {}),
       ...(d.ep && Object.keys(d.ep).length ? { ep: d.ep } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
@@ -1199,6 +1201,37 @@ class DashPilotCard extends HTMLElement {
       ${this._roomPlayerFor(sel)}</div>`;
   }
   _roomPlayerFor(x) { const s = this._st(x.id); return s && ["playing", "paused"].includes(s.state) ? this._playerBlock(x.r, x.id) : ""; }
+  // ---- Kameraer (EufyNest): the last visit as one small line, and its own page - nothing shows without EufyNest ----
+  _camsOn() { return !this._c.layout?.cams?.off; }
+  _hasCams() { return !!(this._st("sensor.eufynest_last_visit") || this._st("sensor.eufynest_visits") || hasCard("eufynest-card")); }
+  // who came: "Anna og Bo", an unknown person in words, else maybe-names, a saved car or what was seen
+  _camWho(v) {
+    const t = this.t, names = (v.names || []).filter(Boolean), unk = num(v.unknown) || 0;
+    const who = [...names, ...(unk ? [names.length ? t.camUnk(unk).toLowerCase() : t.camUnk(unk)] : [])];
+    if (who.length) return who.length > 1 ? `${who.slice(0, -1).join(", ")} ${t.and} ${who[who.length - 1]}` : who[0];
+    if ((v.maybe || []).length) return `${t.camMaybe} ${v.maybe.join(", ")}`.replace(/^./, (x) => x.toUpperCase());
+    return (v.cars || []).join(", ") || ((v.kinds || []).includes("package") ? t.camPkg : t.camMotion);
+  }
+  // the home page: the last visit while it is under an hour old - one line; a tap opens the visit in EufyNest
+  _camLine() {
+    if (!this._camsOn()) return "";
+    const s = this._st("sensor.eufynest_last_visit"), a = s?.attributes || {}, at = Date.parse(s?.state);
+    if (!a.visit_id || !Number.isFinite(at) || Date.now() - at > 60 * 60000) return "";
+    const unk = (num(a.unknown) || 0) > 0, cam = (a.cameras || []).length ? a.cameras[a.cameras.length - 1] : "";
+    const ic = (a.kinds || []).includes("package") && !(a.kinds || []).includes("rang") ? "📦" : "🔔";
+    return `<button class="camline ${unk ? "unk" : ""}" data-act="camgo" data-path="${esc(a.open_url || "")}"><span class="cic">${ic}</span><b>${esc(this._hm(at))}</b>
+      <span class="ctx"><em>${esc(this._camWho(a))}</em>${cam ? ` · ${esc(cam)}` : ""}</span>${a.picture ? `<i style="background-image:url('${esc(String(a.picture).replace(/'/g, "%27"))}')"></i>` : ""}</button>`;
+  }
+  // Kameraer: EufyNest's own card when it is there, else the last visits from sensor.eufynest_visits
+  _camsHtml() {
+    const t = this.t, h = this._h;
+    if (hasCard("eufynest-card")) return `<div class="wrap cams-p">${this._header(t.cams)}<div class="camemb" data-keep data-key="cams" style="${tokenStyle(this._c.design)}"></div></div>`;
+    const vs = (this._st("sensor.eufynest_visits")?.attributes?.visits || []).slice(0, 10), d0 = new Date().setHours(0, 0, 0, 0);
+    const when = (ms) => ms >= d0 ? this._hm(ms) : `${new Date(ms).toLocaleDateString(h.locale?.language || "da", { day: "numeric", month: "short" })} ${this._hm(ms)}`;
+    const row = (v) => `<button class="camrow ${num(v.unknown) ? "unk" : ""}" data-act="camgo" data-path="${esc(v.open_url || "")}">${v.picture ? `<i style="background-image:url('${esc(String(v.picture).replace(/'/g, "%27"))}')"></i>` : "<i></i>"}
+      <span><b>${esc(v.start ? when(v.start) : "")}</b><em>${esc(this._camWho(v))}</em><small>${(v.cameras || []).map(esc).join(" → ")}</small></span></button>`;
+    return `<div class="wrap cams-p">${this._header(t.cams)}${vs.length ? `<div class="card camlist">${vs.map(row).join("")}</div>` : `<div class="empty">${esc(t.camNone)}</div>`}</div>`;
+  }
   // ---- Skole (Aula): found by itself from the Aula integration's own entities - nothing shows without it ----
   // "Open Aula": the Aula app where it can be opened, else aula.dk. Android (the Home Assistant app): the app can't
   // start another app from a link (it can't see it: "no app can open this link") - its own command does it,
@@ -1908,6 +1941,8 @@ class DashPilotCard extends HTMLElement {
     this._emb = this._emb || {};
     const slot = this.shadowRoot.querySelector(".ep[data-keep]");
     if (slot) this._embed(slot, "energipilot-card", { type: "custom:energipilot-card", view: "overview", design: this._c.layout?.ep?.design || this._c.ep_design || "future", price: (this._c.layout?.ep?.price ?? this._c.ep_price) !== false }, "ep");
+    const cam = this.shadowRoot.querySelector(".camemb[data-keep]");
+    if (cam) this._embed(cam, "eufynest-card", { type: "custom:eufynest-card", view: "full" }, "cams");
     for (const s of this.shadowRoot.querySelectorAll(".uc[data-keep]")) this._ucMount(s);
     for (const s of this.shadowRoot.querySelectorAll(".emb[data-keep]:not(.uc)"))
       this._embed(s, s.dataset.card, { type: "custom:" + s.dataset.card, ...(s.dataset.area ? { area: s.dataset.area } : {}), ...(s.dataset.entities ? { entities: s.dataset.entities.split(",") } : {}), ...(s.dataset.entity ? { entity: s.dataset.entity } : {}) }, s.dataset.key);
@@ -2106,7 +2141,7 @@ class DashPilotCard extends HTMLElement {
     if (this._lp?.drag) return;  // a finger is moving something: drawn again when it lets go
     window.__dashPilotDesign = this._c.design;
     this._loadPipelines();
-    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), school: () => this._schoolHtml(), music: () => this._musicHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
+    const body = { room: () => this._roomHtml(), lights: () => this._lightsHtml(), heat: () => this._heatHtml(), machines: () => this._machinesHtml(), food: () => this._foodHtml(), school: () => this._schoolHtml(), music: () => this._musicHtml(), cams: () => this._camsHtml(), energy: () => this._energyHtml(), discover: () => this._discoverHtml() }[this._c.mode]?.() ?? this._homeHtml();
     // the owner's own cards go at the end of the page (not in edit mode, which has its own list)
     const withCards = this._editing || this._c.mode === "room" ? body : body.replace(/<\/div>\s*$/, `${this._ucHtml(this._ucPage())}</div>`);
     const tpl = document.createElement("template");
@@ -2171,6 +2206,8 @@ class DashPilotCard extends HTMLElement {
       else if (a === "lfx") this._call("light", "turn_on", { entity_id: id, effect: el.dataset.e });
       else if (a === "fan") this._call("fan", "toggle", { entity_id: id });
       else if (a === "go") this._go(`${this._base()}/${el.dataset.path}`);
+      else if (a === "camgo") this._go(el.dataset.path || `${this._base()}/kameraer`);
+      else if (a === "ecams") { const c = { ...(this._draft.cams || {}) }; c.off = !c.off; this._draft.cams = c; this._sig = null; this._render(); }
       else if (a === "edit") this._startEdit();
       else if (a === "ecancel") { if (this._draft?.design) this._c = { ...this._c, design: this._designAtEdit }; this._editing = false; this._draft = null; this._styleFor = null; this._sig = null; this._render(); }
       else if (a === "esave") this._saveEdit(false);
@@ -2439,6 +2476,17 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .mline b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mline em{display:block;font-style:normal;font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mline>button:not(.mgo),.mrow .pp{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;background:rgba(255,255,255,.1)}
 .mline .pp,.mrow .pp,.mpl .pp{background:var(--fg);color:var(--bg)}
+.camline{display:flex;align-items:center;gap:8px;width:100%;padding:6px 6px 6px 12px;margin:-4px 0 14px;border-radius:18px;background:var(--card);border:1px solid var(--line);text-align:left;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}
+.camline b{font-variant-numeric:tabular-nums;font-weight:600;flex:none}.camline .cic{flex:none;font-size:13px}
+.camline .ctx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}.camline em{font-style:normal}
+.camline i,.camrow i{display:block;flex:none;width:46px;height:30px;border-radius:9px;background:rgba(255,255,255,.08) center/cover}
+.camline.unk{background:color-mix(in srgb,#ff9f0a 18%,var(--card));border-color:color-mix(in srgb,#ff9f0a 45%,transparent)}
+.camline.unk em,.camrow.unk em{color:#ffb340;font-weight:600}
+.camlist{padding:6px}.camrow{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:16px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.camrow+.camrow{border-top:1px solid var(--line)}.camrow i{width:72px;height:48px;border-radius:11px}.camrow span{min-width:0;flex:1}
+.camrow b{font-variant-numeric:tabular-nums;font-size:13px;opacity:.75}.camrow em{display:block;font-style:normal;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camrow small{display:block;font-size:12px;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.camemb{position:relative;margin-top:4px;border-radius:var(--dp-radius,26px);overflow:hidden;background:color-mix(in srgb,var(--bg,#05040b) 50%,transparent)}.camemb>*{display:block;height:max-content}
 .mopt{display:flex;align-items:center;gap:12px;width:100%;padding:10px;margin-top:8px;border-radius:16px;text-align:left;color:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--mc,#7a5cff) 32%,transparent),transparent)}
 .mopt i{width:46px;height:46px}.mopt b{display:block;font-size:14px}.mopt small{display:block;font-size:12px;opacity:.7}
 .mpl{background:linear-gradient(180deg,color-mix(in srgb,var(--mc,#7a3b8f) 70%,transparent) 0%,color-mix(in srgb,var(--mc,#3a1f55) 30%,var(--card)) 60%,var(--card) 100%)}
@@ -3012,6 +3060,8 @@ class DashPilotStrategy {
       views: [
         { title: da ? "Hjem" : "Home", path: "home", type: "panel", icon: "mdi:home", cards: [card({ mode: "home" })] },
         { title: da ? "Energi" : "Energy", path: "energi", type: "panel", icon: "mdi:lightning-bolt", cards: [card({ mode: "energy" })] },
+        ...(!config.layout?.cams?.off && (hass.states["sensor.eufynest_last_visit"] || hass.states["sensor.eufynest_visits"] || customElements.get("eufynest-card"))
+          ? [{ title: da ? "Kameraer" : "Cameras", path: "kameraer", type: "panel", icon: "mdi:cctv", cards: [card({ mode: "cams" })] }] : []),
         ...(rooms.some((r) => r.lights.length) ? [{ title: da ? "Lys" : "Light", path: "lys", type: "panel", icon: "mdi:lightbulb-group", cards: [card({ mode: "lights" })] }] : []),
         ...(fans.length || rooms.some((r) => r.climate.length || r.temp.length) ? [{ title: da ? "Varme" : "Heating", path: "varme", type: "panel", icon: "mdi:radiator", cards: [card({ mode: "heat" })] }] : []),
         ...(machines.length || vacuums.length ? [{ title: da ? "Maskiner" : "Machines", path: "maskiner", type: "panel", icon: "mdi:washing-machine", cards: [card({ mode: "machines" })] }] : []),

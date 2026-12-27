@@ -6,6 +6,11 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.37.0 – 2026-12-27
+- Cameras (EufyNest): for an hour after someone comes, the home page shows one small line - the time, who it was, the camera and a small picture. An unknown person shows in yellow. Tap it to open the visit in EufyNest
+- New Cameras page next to Energy: EufyNest's own card with the latest visits and live buttons (or a simple list of the visits without it)
+- Turn cameras off in edit mode if you don't want them. Without EufyNest nothing shows
+
 ## 0.36.0 – 2026-12-25
 - School: "Open Aula" opens the Aula app on Android (through the Home Assistant app - the first time Android asks to let it display over other apps). On iPhone you can use your own "Aula" shortcut (Edit → School)
 - School: "Hide" on a new Aula message hides it on this device until the next one comes
