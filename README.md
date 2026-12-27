@@ -46,11 +46,26 @@ On a tablet on the wall, after two quiet minutes the home page turns into a calm
 - **People** with their photo or initial, home or away – choose who shows up.
 - **Floors** as tabs, with how many rooms have the lights on.
 - **Room pages**: brightness and colour temperature, moods, every lamp, heating with a target ring, blinds and curtains drawn as what they are (curtain, roller blind, venetian, vertical blinds, shutter), TV and music, machines and robot vacuums – "Vacuum the kitchen" when your robot knows the room.
-- **Pages that only appear when they make sense**: Energy, Light, Heating, Machines, Food, School and Music.
+- **Pages that only appear when they make sense**: Energy, Cameras, Light, Heating, Machines, Food, School and Music.
 - **Voice**: tap the microphone and talk to Assist. Dash Pilot tells Assist which room you are in, so "turn off the light" means this room.
 - **Move things like on a phone**: hold a finger on a room or on anything in a room, everything wiggles, drag it where you want it and let go. The eye hides it.
 - **Edit mode** on the dashboard itself (admins only): drag rooms into order, hide rooms, give them a colour, icon or name, choose the people and pick the design. Saved in the dashboard, so the whole family sees the same.
 - **Your language**: English and Danish, numbers, dates and the 12/24-hour clock follow your Home Assistant settings.
+
+## Cameras
+
+The Cameras page shows every camera at the top in a grid, each with its latest picture and when it last saw motion. Doorbells come first.
+
+- **Tap a camera to watch it live** on the page. Swipe or use the arrows for the next one.
+- **Live runs only while you watch.** It stops when you close it, leave the page or switch app, and by itself after 2 minutes. A battery camera is only awake while you look, and the grid never wakes a camera to take a new picture.
+- **Below the grid**: cameras with a low battery or offline (nothing shows when all is well), a package waiting at the door, who is home and the latest visits.
+- **Works with any camera** in Home Assistant. With EufyNest it gets richer: who came, the packages and the visits.
+
+![Cameras](images/cameras.png)
+
+![Watching a camera live](images/cameras-live.png)
+
+On the home page, a small line shows the last visit for an hour after someone comes: the time, who it was, the camera and a small picture. An unknown person shows in yellow, and a tap opens the visit. You can hide it in edit mode.
 
 ## Even better with the other apps
 
@@ -62,6 +77,7 @@ Dash Pilot works on plain Home Assistant. When one of these is installed, it add
 - **Appliance Watch** – when the washer, dryer and dishwasher are done
 - **Madplan** – tonight's dinner on the home page and the week's plan on the Food page
 - **Music Assistant** – what plays in each room on its tile, a player in Music Assistant's style, and moving the music to another room with one tap (speakers without Music Assistant get the player too)
+- **EufyNest** – who came to the door on the home page, and the visits, packages and faces of who is home on the Cameras page
 - **Aula** – the children's school day on the home page and their timetable, weekly plan and messages on the School page (choose the children, or turn it off, in edit mode)
 
 ![Energy](images/energy.png)
