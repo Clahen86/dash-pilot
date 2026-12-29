@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.38.2";
+const VERSION = "0.39.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -921,6 +921,7 @@ class DashPilotCard extends HTMLElement {
       <div class="chips ppick">${[["nordlys", "Nordlys", "Aurora"], ["dybhav", "Dybhav", "Deep sea"], ["sol", "Horisont", "Horizon"], ["paper", "E-papir", "E-paper"]].map(([k, a, b]) => `<button class="${(d.design || this._c.design) === k ? "on" : ""}" data-act="edesign" data-id="${k}">${dk ? a : b}</button>`).join("")}</div>
       <div class="sec"><span>${dk ? "Personer" : "People"}</span></div>
       <div class="chips ppick">${cands.map((s) => `<button class="${chosen.includes(s.entity_id) ? "on" : ""}" data-act="eperson" data-id="${esc(s.entity_id)}">${esc(s.attributes.friendly_name || s.entity_id)}</button>`).join("")}</div>
+      <div class="chips ppick"><button class="${d.homeOnly ? "on" : ""}" data-act="ehomeonly">${dk ? "Vis kun dem der er hjemme" : "Show only who is home"}</button></div>
       ${this._epCard() ? (() => { const ep = d.ep || {}, cur = ep.design || this._c.ep_design || "future", pr = ep.price ?? this._c.ep_price;
         return `<div class="sec"><span>Energy Pilot</span></div><div class="chips ppick">${[["standard", "Standard", "Standard"], ["future", "Fremtid", "Future"], ["realistic", "Realistisk", "Realistic"], ["nature", "Natur", "Nature"]]
           .map(([k, a, b]) => `<button class="${cur === k ? "on" : ""}" data-act="eepd" data-id="${k}">${dk ? a : b}</button>`).join("")}
@@ -943,7 +944,7 @@ class DashPilotCard extends HTMLElement {
     const L = this._c.layout || {};
     this._draft = { order: [...(L.order || this._home.rooms.map((r) => r.id))], hidden: [...(L.hidden || [])], rooms: JSON.parse(JSON.stringify(L.rooms || {})),
       people: Array.isArray(L.people) ? [...L.people] : null, cards: JSON.parse(JSON.stringify(L.cards || {})), school: JSON.parse(JSON.stringify(L.school || {})), music: JSON.parse(JSON.stringify(L.music || {})), cams: JSON.parse(JSON.stringify(L.cams || {})),
-      ep: JSON.parse(JSON.stringify(L.ep || {})) };
+      ep: JSON.parse(JSON.stringify(L.ep || {})), homeOnly: !!L.home_only };
     this._ucFor = this._ucFor || "home";
     for (const r of this._home.rooms) if (!this._draft.order.includes(r.id)) this._draft.order.push(r.id);
     this._designAtEdit = this._c.design;
@@ -953,7 +954,7 @@ class DashPilotCard extends HTMLElement {
     const path = this._dashPath();
     const d = this._draft, cards = Object.fromEntries(Object.entries(d.cards || {}).filter(([, v]) => v.length));
     const school = d.school && (d.school.off || (d.school.hide || []).length) ? { ...(d.school.off ? { off: true } : {}), ...((d.school.hide || []).length ? { hide: d.school.hide } : {}) } : null;
-    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}), ...(d.cams?.off ? { cams: { off: true } } : {}),
+    const layout = reset ? undefined : { order: d.order, hidden: d.hidden, rooms: d.rooms, ...(Array.isArray(d.people) ? { people: d.people } : {}), ...(Object.keys(cards).length ? { cards } : {}), ...(school ? { school } : {}), ...(d.music?.off ? { music: { off: true } } : {}), ...(d.cams?.off ? { cams: { off: true } } : {}), ...(d.homeOnly ? { home_only: true } : {}),
       ...(d.ep && Object.keys(d.ep).length ? { ep: d.ep } : {}) };
     try {
       const cfg = await this._h.callWS({ type: "lovelace/config", url_path: path });
@@ -1597,7 +1598,11 @@ class DashPilotCard extends HTMLElement {
     return document.scrollingElement || document.documentElement;
   }
   _peopleRow() {
-    return `<div class="ppl">${this._people().map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
+    // home_only (Redigér: "Vis kun dem der er hjemme"): only who is home - nobody: one quiet line
+    const only = (this._draft ? this._draft.homeOnly : this._c.layout?.home_only) === true;
+    const ppl = only ? this._people().filter((p) => p.home) : this._people();
+    if (!ppl.length) return `<div class="ppl"><small style="color:var(--dp-muted,#9aa3b2)">${esc(this.t.nobodyHome)}</small></div>`;
+    return `<div class="ppl">${ppl.map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
   }
   _appCards() { return this._c.design !== "paper"; }  // our apps' cards are colourful: E-paper draws its own
   _gp(r) { return !!(r.mood && hasCard("glow-pilot-card") && this._appCards()); }
@@ -2340,6 +2345,7 @@ class DashPilotCard extends HTMLElement {
       else if (a === "estyle") { this._styleFor = id || null; this._sig = null; this._render(); }
       else if (a === "ecolor") { (this._draft.rooms[id] = this._draft.rooms[id] || {}).color = el.dataset.c; this._sig = null; this._render(); }
       else if (a === "eicon") { (this._draft.rooms[id] = this._draft.rooms[id] || {}).icon = el.dataset.i; this._sig = null; this._render(); }
+      else if (a === "ehomeonly") { this._draft.homeOnly = !this._draft.homeOnly; this._sig = null; this._render(); }
       else if (a === "eperson") {
         const cur = Array.isArray(this._draft.people) ? this._draft.people : this._people().map((p) => p.id);
         this._draft.people = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; this._sig = null; this._render();

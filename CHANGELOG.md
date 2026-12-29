@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.39.0 – 2026-12-29
+- New choice under Edit: show only who is home on the home page
+
 ## 0.38.2 – 2026-12-29
 - Someone whose phone or tablet has no location now shows as home or away when EufyNest's cameras know
 
