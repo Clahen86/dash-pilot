@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.38.1";
+const VERSION = "0.38.2";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -652,9 +652,8 @@ class DashPilotCard extends HTMLElement {
   }
   _people() {
     // the people the owner chose (persons or a phone), else every person in use - one nobody knows where is is left out
+    // (unless EufyNest's cameras know: a tablet without location still shows its owner home or away)
     const chosen = (this._draft || this._c.layout || {}).people;
-    const list = Array.isArray(chosen) ? chosen.map((id) => this._h.states[id]).filter(Boolean)
-      : Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && !["unknown", "unavailable"].includes(s.state));
     // EufyNest's home/away (camera and phone together, the newest wins): used for a person that doesn't already have it
     const nest = Object.values(this._h.states).filter((x) => x.entity_id.startsWith("device_tracker.") && x.attributes.phone_state !== undefined
       && /\(EufyNest\)/.test(x.attributes.friendly_name || "") && ["home", "not_home"].includes(x.state));
@@ -663,8 +662,10 @@ class DashPilotCard extends HTMLElement {
       const first = String(s.attributes.friendly_name || "").split(" ")[0].toLowerCase();
       return nest.find((n) => n.attributes.linked_person === s.entity_id) || nest.find((n) => !n.attributes.linked_person && String(n.attributes.person || "").toLowerCase() === first) || null;
     };
+    const list = Array.isArray(chosen) ? chosen.map((id) => this._h.states[id]).filter(Boolean)
+      : Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && (!["unknown", "unavailable"].includes(s.state) || nestOf(s)));
     return list
-      .map((p) => { const n = nestOf(p), s = n ? { ...p, state: n.state === "home" ? "home" : p.state === "home" ? "not_home" : p.state } : p;  // (a zone the phone is in stays)
+      .map((p) => { const n = nestOf(p), s = n ? { ...p, state: n.state === "home" || ["home", "unknown", "unavailable"].includes(p.state) ? n.state : p.state } : p;  // (a zone the phone is in stays)
         return { id: p.entity_id, name: p.attributes.friendly_name || p.entity_id, home: s.state === "home", pic: p.attributes.entity_picture,
           where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }; });
   }

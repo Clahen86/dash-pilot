@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.38.2 – 2026-12-29
+- Someone whose phone or tablet has no location now shows as home or away when EufyNest's cameras know
+
 ## 0.38.1 – 2026-12-29
 - Who is home uses EufyNest's home/away (cameras and phone together) when it's there – on the home page and the Cameras page
 
