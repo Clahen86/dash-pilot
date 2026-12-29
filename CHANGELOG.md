@@ -6,6 +6,9 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.38.1 – 2026-12-29
+- Who is home uses EufyNest's home/away (cameras and phone together) when it's there – on the home page and the Cameras page
+
 ## 0.38.0 – 2026-12-27
 - The Cameras page is new: every camera at the top in a grid with its latest picture and when it last saw motion. Doorbells come first
 - Tap a camera to watch it live on the page. Swipe or use the arrows for the next camera. Live stops when you close it, leave the page, switch app or after the camera's live time, so a battery camera is only awake while you watch

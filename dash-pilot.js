@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.38.0";
+const VERSION = "0.38.1";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -655,9 +655,18 @@ class DashPilotCard extends HTMLElement {
     const chosen = (this._draft || this._c.layout || {}).people;
     const list = Array.isArray(chosen) ? chosen.map((id) => this._h.states[id]).filter(Boolean)
       : Object.values(this._h.states).filter((s) => s.entity_id.startsWith("person.") && !["unknown", "unavailable"].includes(s.state));
+    // EufyNest's home/away (camera and phone together, the newest wins): used for a person that doesn't already have it
+    const nest = Object.values(this._h.states).filter((x) => x.entity_id.startsWith("device_tracker.") && x.attributes.phone_state !== undefined
+      && /\(EufyNest\)/.test(x.attributes.friendly_name || "") && ["home", "not_home"].includes(x.state));
+    const nestOf = (s) => {
+      if (!s.entity_id.startsWith("person.") || nest.some((n) => (s.attributes.device_trackers || []).includes(n.entity_id))) return null;
+      const first = String(s.attributes.friendly_name || "").split(" ")[0].toLowerCase();
+      return nest.find((n) => n.attributes.linked_person === s.entity_id) || nest.find((n) => !n.attributes.linked_person && String(n.attributes.person || "").toLowerCase() === first) || null;
+    };
     return list
-      .map((s) => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, home: s.state === "home", pic: s.attributes.entity_picture,
-        where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }));
+      .map((p) => { const n = nestOf(p), s = n ? { ...p, state: n.state === "home" ? "home" : p.state === "home" ? "not_home" : p.state } : p;  // (a zone the phone is in stays)
+        return { id: p.entity_id, name: p.attributes.friendly_name || p.entity_id, home: s.state === "home", pic: p.attributes.entity_picture,
+          where: s.state === "home" ? this.t.homeTxt : s.state === "not_home" ? this.t.away : ["unknown", "unavailable"].includes(s.state) ? "" : (this._h.states[`zone.${s.state}`]?.attributes?.friendly_name || s.state) }; });
   }
   // Finding a fault on the owner's phone (debug_weather: true in the dashboard): the weather's state to Home Assistant's
   // log every 3 seconds for a minute after the card is shown - nothing is changed
