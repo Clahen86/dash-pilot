@@ -65,6 +65,8 @@ The Cameras page shows every camera at the top in a grid, each with its latest p
 
 ![Watching a camera live](images/cameras-live.png)
 
+Tap a person on the home page to see where their phone is on a map and how old that position is. With EufyNest you also see what the cameras saw, and a note when camera and phone disagree.
+
 On the home page, a small line shows the last visit for an hour after someone comes: the time, who it was, the camera and a small picture. An unknown person shows in yellow, and a tap opens the visit. You can hide it in edit mode.
 
 ## Even better with the other apps

@@ -6,6 +6,10 @@ Like it? A coffee helps me keep making it – thank you! ☕
 
 Newest first. Each version lists what changed since the one before.
 
+## 0.40.0 – 2027-01-02
+- Tap a person on the home page to see where they are on a map, and how old that position is
+- With EufyNest: see when the cameras and the phone last said something, and a note when the two disagree
+
 ## 0.39.0 – 2026-12-29
 - New choice under Edit: show only who is home on the home page
 

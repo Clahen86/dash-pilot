@@ -6,7 +6,7 @@
  * Rooms, lights, sensors and devices are found from the registries; our own apps (Glow Pilot, Varmepilot,
  * Energy Pilot, Appliance Watch) add more when they are there, and nothing shows when something is missing.
  */
-const VERSION = "0.39.0";
+const VERSION = "0.40.0";
 // Photos from above for the robots, for everyone (no brand, no logo): a robot vacuum, a robot mower and a striped lawn
 // with its dock. An owner's own pictures in /local/dash-pilot/ come first (see _photo).
 const DEF_IMG = {
@@ -1602,7 +1602,7 @@ class DashPilotCard extends HTMLElement {
     const only = (this._draft ? this._draft.homeOnly : this._c.layout?.home_only) === true;
     const ppl = only ? this._people().filter((p) => p.home) : this._people();
     if (!ppl.length) return `<div class="ppl"><small style="color:var(--dp-muted,#9aa3b2)">${esc(this.t.nobodyHome)}</small></div>`;
-    return `<div class="ppl">${ppl.map((p) => `<div class="pp ${p.home ? "home" : ""}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></div>`).join("")}</div>`;
+    return `<div class="ppl">${ppl.map((p) => `<button class="pp ${p.home ? "home" : ""}" data-act="person" data-id="${esc(p.id)}"><span class="av" ${p.pic ? `style="background-image:url('${esc(p.pic)}')"` : ""}>${p.pic ? "" : esc(p.name.charAt(0))}</span><b>${esc(p.name.split(" ")[0])}</b><small>${esc(p.where)}</small></button>`).join("")}</div>`;
   }
   _appCards() { return this._c.design !== "paper"; }  // our apps' cards are colourful: E-paper draws its own
   _gp(r) { return !!(r.mood && hasCard("glow-pilot-card") && this._appCards()); }
@@ -2312,6 +2312,7 @@ class DashPilotCard extends HTMLElement {
         this._h.callService("notify", this._aulaPhone(), { message: "command_launch_app", data: { package_name: "com.netcompany.aulanativeprivate" } });
         return;
       }
+      if (a === "person") { const p = this._people().find((x) => x.id === id); if (p && !this._draft) DashPilotPerson.open(this._h, p, this._c.design); return; }
       if (a === "room") this._go(`${this._base()}/${id}`);
       else if (a === "back") this._go(`${this._base()}/home`);
       else if (a === "assist") DashPilotVoice.open(this._h, el.dataset.room || null, id, this._c.design);
@@ -2549,7 +2550,7 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 .dock div{text-align:center;opacity:.92}.dock b{display:block;font-size:17px;font-weight:500}
 .empty{padding:40px 10px;text-align:center;opacity:.7}
 .ppl{position:relative;display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:0 -18px 14px;padding:2px 18px}
-.pp{flex:none;width:64px;text-align:center;opacity:.6}.pp.home{opacity:1}
+.pp{flex:none;width:64px;text-align:center;opacity:.6;background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer}.pp.home{opacity:1}
 .av{width:56px;height:56px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font-weight:700;font-size:20px;background:rgba(255,255,255,.1) center/cover;border:2px solid rgba(255,255,255,.15)}
 .pp.home .av{border-color:#7dffcf;box-shadow:0 0 14px rgba(125,255,207,.35)}
 .pp b{display:block;font-size:12.5px;font-weight:600}.pp small{display:block;font-size:10.5px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3190,6 +3191,104 @@ class DashPilotVoice extends HTMLElement {
     card.remove();
   }
 }
+// A tap on a person: where they are, who says so (camera or phone), how old that is, and the phone's place on a map.
+// With EufyNest: its combined tracker tells both sides, and says when they disagree. Without: the person's own tracker.
+function personFacts(h, id) {
+  const S = h.states, me = S[id], dk = da(h); if (!me) return null;
+  const ms = (v) => { const n = v ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : null; };
+  const now = Date.now(), loc = h.locale?.language || "da", day = (x) => new Date(x).toDateString();
+  const clock = (x) => { const c = new Date(x).toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" });
+    return day(x) === day(now) ? (dk ? `kl. ${c}` : `at ${c}`) : `${new Date(x).toLocaleDateString(loc, { day: "numeric", month: "short" })} ${dk ? "kl." : "at"} ${c}`; };
+  const ago = (x) => { const m = Math.max(0, Math.round((now - x) / 60000)), H = Math.round(m / 60), D = Math.round(H / 24);
+    return m < 2 ? (dk ? "lige nu" : "just now") : m < 60 ? (dk ? `for ${m} min siden` : `${m} min ago`)
+      : H < 24 ? (dk ? `for ${H} ${H === 1 ? "time" : "timer"} siden` : `${H} ${H === 1 ? "hour" : "hours"} ago`) : (dk ? `for ${D} ${D === 1 ? "dag" : "dage"} siden` : `${D} ${D === 1 ? "day" : "days"} ago`); };
+  const at = (e) => { const a = S[e]?.attributes; return a && num(a.latitude) != null && num(a.longitude) != null ? S[e] : null; };
+  const nests = Object.values(S).filter((x) => x.entity_id.startsWith("device_tracker.") && x.attributes.phone_state !== undefined && x.attributes.camera_state !== undefined);
+  const mine = me.attributes.device_trackers || [], first = String(me.attributes.friendly_name || "").split(" ")[0].toLowerCase();
+  const nest = nests.find((n) => n.entity_id === id || mine.includes(n.entity_id) || n.attributes.linked_person === id)
+    || nests.find((n) => !n.attributes.linked_person && String(n.attributes.person || "").toLowerCase() === first);
+  const a = nest?.attributes || {};
+  // the phone: EufyNest's choice, else the tracker the person follows, else any of theirs with a place
+  const pos = at(a.phone_position) || at(a.phone) || at(me.attributes.source) || at(mine.find(at)) || at(id);
+  // (phone_seen: when it really reported - a tracker's own time is the restart's after a restart. null: not since then)
+  const seen = !pos ? null : a.phone_position === pos.entity_id ? ms(a.phone_seen) : ms(pos.last_updated);
+  const cam = ms(a.camera_when), phoneWhen = pos && seen, lines = []; let warn = "";
+  const out = a.camera_state === "not_home", due = ms(a.leaving_pending);
+  if (cam) lines.push(["mdi:cctv", out ? (dk ? "Kameraet så personen gå" : "The camera saw them leave") : (dk ? "Kameraet så personen komme hjem" : "The camera saw them come home"), `${clock(cam)}${a.last_seen ? ` · ${a.last_seen}` : ""}`]);
+  if (pos) lines.push(["mdi:cellphone-marker", dk ? "Telefonen meldte sig" : "The phone reported", phoneWhen ? `${ago(phoneWhen)} · ${clock(phoneWhen)}` : (dk ? "ikke siden sidste genstart" : "not since the last restart")]);
+  else lines.push(["mdi:cellphone-off", dk ? "Ingen position fra en telefon" : "No position from a phone", ""]);
+  if (due && due > now) warn = dk ? `Set gå ud ${clock(due - 600000)}. Skifter til ude ${clock(due)}, hvis personen ikke kommer igen.` : `Seen leaving ${clock(due - 600000)}. Changes to away ${clock(due)} unless they come back.`;
+  else if (a.source === "camera" && cam && a.phone_state && a.phone_state !== a.camera_state) {
+    const quiet = !phoneWhen || phoneWhen < cam;
+    warn = (out ? (dk ? `Set gå ud ${clock(cam)}. ` : `Seen leaving ${clock(cam)}. `) : (dk ? `Set komme hjem ${clock(cam)}. ` : `Seen coming home ${clock(cam)}. `))
+      + (quiet ? (dk ? "Telefonen har ikke meldt sig siden." : "The phone hasn't reported since.") : out ? (dk ? "Telefonen siger stadig hjemme." : "The phone still says home.") : (dk ? "Telefonen siger stadig ude." : "The phone still says away."));
+  }
+  return { pos, old: !phoneWhen || now - phoneWhen > 3600000, when: phoneWhen, lines, warn, age: phoneWhen ? ago(phoneWhen) : "" };
+}
+const PP_STYLE = `:host{all:initial}.bg{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;box-sizing:border-box;background:rgba(0,0,0,.62);font-family:system-ui,-apple-system,Roboto,sans-serif}
+.w{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;border-radius:26px;padding:16px;background:#12141d;color:#f3f4f8;border:1px solid rgba(255,255,255,.12)}
+.h{display:flex;align-items:center;gap:12px}.h .a{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:20px;background:rgba(255,255,255,.1) center/cover;border:2px solid rgba(255,255,255,.18);box-sizing:border-box}
+.home .h .a{border-color:#7dffcf}.h b{display:block;font-size:19px}.h small{font-size:15px;opacity:.8}.home .h small{color:#7dffcf;opacity:1}
+.x{margin-left:auto;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.warn{margin:14px 0 0;padding:11px 13px;border-radius:14px;background:rgba(255,190,80,.16);color:#ffd591;font-size:14.5px;line-height:1.4}
+.map{position:relative;aspect-ratio:4/3;--ha-card-border-width:0px;--ha-card-border-radius:18px;--ha-card-box-shadow:none;margin:14px 0 0;border-radius:18px;overflow:hidden;background:rgba(255,255,255,.06)}.map>*:not(.age){display:block}.map .age{position:absolute;z-index:5;left:10px;bottom:10px;height:auto;padding:6px 11px;border-radius:12px;background:rgba(10,12,18,.86);color:#fff;font-size:13px;pointer-events:none}
+.old .map .age{background:#ffbe50;color:#1b1300}
+.l{display:flex;gap:11px;align-items:flex-start;margin:13px 2px 0;font-size:14.5px;line-height:1.35}.l ha-icon{flex:none;opacity:.75;--mdc-icon-size:21px}.l small{display:block;font-size:13px;opacity:.7}
+.dybhav .w{background:#04202e}.sol .w{background:#2a1626}.paper .w{background:#fff;color:#000;border:3px solid #000;border-radius:14px}.paper .x{background:#000;color:#fff}.paper .home .h small,.paper .h small{color:#000}.paper .warn{background:#fff;color:#000;border:2px solid #000}.paper .h .a{border-color:#000;background-color:#eee}.paper .map{filter:grayscale(1)}`;
+class DashPilotPerson extends HTMLElement {
+  static open(hass, person, design) {
+    // (inside Home Assistant's own element, like its dialogs: its map draws nothing outside it)
+    const root = document.querySelector("home-assistant")?.shadowRoot || document.body;
+    const el = root.querySelector("dash-pilot-person") || root.appendChild(document.createElement("dash-pilot-person"));
+    el.show(hass, person, design || "nordlys");
+  }
+  show(hass, person, design) {
+    this.close(); this._p = person; this._design = design;
+    if (!this.shadowRoot) { this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (e) => { if (e.target.closest(".x") || e.target.classList.contains("bg")) this.close(); }); }
+    const f = personFacts(hass, person.id), dk = da(hass); if (!f) return;
+    this.shadowRoot.innerHTML = `<style>${PP_STYLE}</style><div class="bg ${esc(design)}"><div class="w" role="dialog" aria-modal="true" aria-label="${esc(person.name)}"><div class="h"><span class="a" ${person.pic ? `style="background-image:url('${esc(person.pic)}')"` : ""}>${person.pic ? "" : esc(person.name.charAt(0))}</span>
+      <div><b>${esc(person.name)}</b><small></small></div><button class="x" aria-label="${dk ? "Luk" : "Close"}">×</button></div><div class="warn" hidden></div>${f.pos ? `<div class="map"><div class="age"></div></div>` : ""}<div class="ls"></div></div></div>`;
+    this._key = (e) => { if (e.key === "Escape") this.close(); }; window.addEventListener("keydown", this._key);
+    this._nav = () => this.close(); window.addEventListener("location-changed", this._nav); window.addEventListener("popstate", this._nav);
+    this._tick(hass); this._iv = setInterval(() => this._tick(), 5000);
+    this.shadowRoot.querySelector(".x").focus?.({ preventScroll: true });
+    if (f.pos) this._map(this._run = {});
+  }
+  // the person with the phone's place: their own picture on the map, also when Home Assistant's person has no place itself
+  _mapHass(h) { const me = h.states[this._p.id], p = personFacts(h, this._p.id)?.pos; if (!me || !p) return h;
+    const { latitude, longitude, gps_accuracy } = p.attributes;
+    return { ...h, states: { ...h.states, [this._p.id]: { ...me, attributes: { ...me.attributes, latitude, longitude, gps_accuracy } } } }; }
+  async _map(run) {
+    const box = this.shadowRoot.querySelector(".map"); let el = null;
+    try { const hp = await window.loadCardHelpers(), mk = () => hp.createCardElement({ type: "map", entities: [this._p.id], default_zoom: 15, aspect_ratio: "75%" });
+      el = mk();  // (the first time it only starts loading the map: made before that, it stays empty - so made again after)
+      if (!customElements.get("hui-map-card")) { await Promise.race([customElements.whenDefined("hui-map-card"), new Promise((ok) => setTimeout(ok, 15000))]); el = customElements.get("hui-map-card") ? mk() : null; } } catch (e) { /* no map here */ }
+    if (this._run !== run || !box.isConnected) return;
+    if (!el) { box.remove(); return; }
+    el.hass = this._mapHass(this._h); box.prepend(el); this._m = el;
+  }
+  _tick(hass) {
+    const h = this._h = hass || document.querySelector("home-assistant")?.hass || this._h, f = personFacts(h, this._p.id), R = this.shadowRoot; if (!f || !R.querySelector(".w")) return;
+    const st = h.states[this._p.id].state, w = R.querySelector(".w");
+    if (hass === undefined && st !== this._st) this._p = { ...this._p, home: st === "home", where: st === "home" ? (T[lang(h)] || T.en).homeTxt : st === "not_home" ? (T[lang(h)] || T.en).away : this._p.where };
+    this._st = st;
+    w.classList.toggle("home", !!this._p.home); w.classList.toggle("old", f.old);
+    R.querySelector(".h small").textContent = this._p.where || "";
+    const wn = R.querySelector(".warn"); wn.hidden = !f.warn; wn.textContent = f.warn;
+    const age = R.querySelector(".age"); if (age) age.textContent = f.age ? (`Position ${f.age}`) : (da(h) ? "Gammel position" : "Old position");
+    R.querySelector(".ls").innerHTML = f.lines.map(([i, a, b]) => `<div class="l"><ha-icon icon="${i}"></ha-icon><div>${esc(a)}${b ? `<small>${esc(b)}</small>` : ""}</div></div>`).join("");
+    if (this._m && f.pos !== this._pos) this._m.hass = this._mapHass(h);
+    this._pos = f.pos;
+  }
+  disconnectedCallback() { this.close(); }
+  close() {
+    clearInterval(this._iv); this._run = this._m = this._pos = null;
+    if (this._key) window.removeEventListener("keydown", this._key); if (this._nav) { window.removeEventListener("location-changed", this._nav); window.removeEventListener("popstate", this._nav); }
+    if (this.shadowRoot) this.shadowRoot.innerHTML = "";
+  }
+}
+customElements.get("dash-pilot-person") || customElements.define("dash-pilot-person", DashPilotPerson);
 customElements.get("dash-pilot-voice") || customElements.define("dash-pilot-voice", DashPilotVoice);
 // any dashboard button: tap_action: { action: fire-dom-event, dash_pilot: { voice: "<area_id>" } }
 if (!window.__dashPilotVoice) {
